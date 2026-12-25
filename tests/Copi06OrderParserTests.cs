@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using VonmaxErp.Core;
+using VonmaxErp.Excel;
+using VonmaxErp.Modules.Copi06;
+
+namespace VonmaxErp.Tests
+{
+    public class Copi06OrderParserTests
+    {
+        private const string Real23DecXlsx = @"C:\Users\VONMAX-KDPC03\.gemini\antigravity\brain\06503698-c764-4461-accb-ed8412badcf0\.user_uploaded\media_1798165642218_5308642e.xlsx";
+
+        [Fact]
+        public void ParseSheet_Real23DecFile_ParsesAll9RowsDatesPrefixesAndExistingOrderNo()
+        {
+            XlsxSheetData sheet = XlsxWorkbook.ReadSheet(Real23DecXlsx, "202507");
+            var cfg = new AppConfig();
+            List<Copi06OrderLine> lines = Copi06OrderParser.ParseSheet(sheet, cfg);
+
+            Assert.Equal(9, lines.Count, "9 order lines in 23.Dec.xlsx (footer HSAP-003-06A excluded)");
+            Assert.Equal(5, lines[0].ExcelRow, "First data row is row 5");
+            Assert.Equal("2026/12/23", lines[0].OrderDateErp, "OrderDate parsed from Excel OADate");
+            Assert.Equal("MRP-26-16828", lines[0].CustomerPo, "Customer PO");
+            Assert.Equal("4-608642", lines[0].ErpItemCode, "Prefixed ERP item code");
+            Assert.Equal(358000m, lines[0].QuantityPcs, "Quantity 358,000");
+            Assert.Equal("2027/02/15", lines[0].DeliveryDateErp, "DeliveryDate 2027/02/15");
+            Assert.Equal("20261223001", lines[0].ExistingErpOrderNo, "Existing ERP Order No in col M");
+            Assert.False(lines[0].Selected, "Auto-unchecked because col M already has ERP Order No");
+
+            // Simulate user checking the first 2 sample items (like the live demo)
+            lines[0].Selected = true;
+            lines[1].Selected = true;
+            List<Copi06OrderBatch> batches = Copi06OrderParser.BuildBatches(lines, cfg);
+            Assert.Equal(1, batches.Count, "Grouped into 1 PO batch");
+            Assert.Equal("2201", batches[0].OrderType, "Batch OrderType");
+            Assert.Equal("YW01", batches[0].CustomerCode, "Batch CustomerCode always YW01");
+            Assert.Equal(2, batches[0].Lines.Count, "2 selected lines");
+            Assert.Equal(520000m, batches[0].TotalQuantityPcs, "TotalQty = 358000 + 162000 = 520000");
+        }
+
+        [Fact]
+        public void ParseSheet_HandlesTextDatesPrePrefixedItemsMultiPoGroupingAndValidationWarnings()
+        {
+            var sheet = new XlsxSheetData("Test");
+            sheet.SetCell(4, 1, "Ngày nhận đơn", null);
+            sheet.SetCell(4, 2, "Số đơn hàng của KH", null);
+            sheet.SetCell(4, 3, "Mã Liệu", null);
+            sheet.SetCell(4, 4, "Khách hàng", null);
+            sheet.SetCell(4, 5, "Số lượng đơn hàng", null);
+            sheet.SetCell(4, 8, "Ngày khách hàng yêu cầu hoàn thành", null);
+
+            // Row 5: New PO1, text date "23-Dec-26", already has "4-" prefix
+            sheet.SetCell(5, 1, "23-Dec-26", null);
+            sheet.SetCell(5, 2, "PO-A01", null);
+            sheet.SetCell(5, 3, "4-TYF5047-A/VI", null);
+            sheet.SetCell(5, 4, "PIONEER TPV", null);
+            sheet.SetCell(5, 5, "15,612", 15612);
+            sheet.SetCell(5, 8, "15-Jan-27", null);
+
+            // Row 6: New PO2, delivery date BEFORE order date -> warning, still parsed
+            sheet.SetCell(6, 1, "2026/12/25", null);
+            sheet.SetCell(6, 2, "PO-B02", null);
+            sheet.SetCell(6, 3, "C02-720731", null);
+            sheet.SetCell(6, 4, "ESTEC EVP", null);
+            sheet.SetCell(6, 5, "1000", 1000);
+            sheet.SetCell(6, 8, "2026/12/20", null);
+
+            // Row 7: Invalid zero qty -> critical error & auto-unchecked
+            sheet.SetCell(7, 1, "2026/12/25", null);
+            sheet.SetCell(7, 2, "PO-B02", null);
+            sheet.SetCell(7, 3, "C12-769311", null);
+            sheet.SetCell(7, 4, "ESTEC EVP", null);
+            sheet.SetCell(7, 5, "0", 0);
+            sheet.SetCell(7, 8, "2027/01/20", null);
+
+            var cfg = new AppConfig();
+            List<Copi06OrderLine> lines = Copi06OrderParser.ParseSheet(sheet, cfg);
+            Assert.Equal(3, lines.Count, "3 data rows parsed");
+            Assert.Equal("4-TYF5047-A/VI", lines[0].ErpItemCode, "Did not double-prefix 4-");
+            Assert.True(lines[0].Selected, "New valid row auto-selected");
+
+            Assert.Contains("Ngày giao", lines[1].ValidationWarning, "Delivery before order date flagged");
+            Assert.False(lines[2].Selected, "Zero quantity row auto-unchecked");
+            Assert.Contains("Số lượng", lines[2].ValidationWarning, "Zero quantity warning");
+
+            List<Copi06OrderBatch> batches = Copi06OrderParser.BuildBatches(lines, cfg);
+            Assert.Equal(2, batches.Count, "2 distinct PO batches");
+
+            lines[0].AssignedOrderType = "2201";
+            lines[0].AssignedErpOrderNo = "20261223009";
+            string clip = Copi06OrderParser.BuildColumnsLMClipboardText(lines, "2201");
+            Assert.Contains("2201\t20261223009", clip, "Clipboard contains tab-separated Type and OrderNo");
+        }
+    }
+}

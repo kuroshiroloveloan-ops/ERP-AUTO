@@ -41,7 +41,7 @@ namespace VonmaxErp.Excel
             MaxCol = 0;
         }
 
-        internal void SetCell(int row, int col, string text, double? numeric)
+        public void SetCell(int row, int col, string text, double? numeric)
         {
             if (row <= 0 || col <= 0) return;
             long key = MakeKey(row, col);

@@ -1,0 +1,329 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using VonmaxErp.Core;
+using VonmaxErp.Excel;
+
+namespace VonmaxErp.Modules.Copi06
+{
+    public static class Copi06OrderParser
+    {
+        private static readonly string[] SupportedDateFormats = new string[]
+        {
+            "d-MMM-yy", "dd-MMM-yy", "d-MMM-yyyy", "dd-MMM-yyyy",
+            "yyyy/M/d", "yyyy/MM/dd", "yyyy-M-d", "yyyy-MM-dd",
+            "d/M/yyyy", "dd/MM/yyyy", "yyyy.M.d", "yyyy.MM.dd",
+            "M/d/yyyy", "MM/dd/yyyy"
+        };
+
+        public static List<Copi06OrderLine> ParseSheet(XlsxSheetData sheet, AppConfig config)
+        {
+            if (sheet == null) throw new ArgumentNullException("sheet");
+            if (config == null) config = new AppConfig();
+
+            int headerRow = DetectHeaderRow(sheet);
+            string prefix = config.ItemPrefix ?? "4-";
+
+            var lines = new List<Copi06OrderLine>();
+            var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int r = headerRow + 1; r <= sheet.MaxRow; r++)
+            {
+                string rawDate = sheet.GetCellText(r, 1).Trim();
+                string rawPo = NormalizeIdentifier(sheet.GetCellText(r, 2), sheet.GetCellNumeric(r, 2));
+                string rawItem = NormalizeIdentifier(sheet.GetCellText(r, 3), sheet.GetCellNumeric(r, 3));
+                string rawCust = sheet.GetCellText(r, 4).Trim();
+                string rawQtyText = sheet.GetCellText(r, 5).Trim();
+                double? rawQtyNum = sheet.GetCellNumeric(r, 5);
+
+                if (string.IsNullOrEmpty(rawDate) &&
+                    string.IsNullOrEmpty(rawPo) &&
+                    string.IsNullOrEmpty(rawItem) &&
+                    string.IsNullOrEmpty(rawQtyText) &&
+                    !rawQtyNum.HasValue)
+                {
+                    continue;
+                }
+
+                // Skip footer markers like HSAP-003-06A when item & PO & qty are empty
+                if (string.IsNullOrEmpty(rawPo) && string.IsNullOrEmpty(rawItem) && !rawQtyNum.HasValue)
+                {
+                    continue;
+                }
+
+                var line = new Copi06OrderLine();
+                line.ExcelRow = r;
+                line.CustomerPo = rawPo;
+                line.RawItemCode = rawItem;
+                line.ErpItemCode = ApplyItemPrefix(rawItem, prefix);
+                line.CustomerName = rawCust;
+
+                DateTime orderDt;
+                if (TryParseExcelDate(sheet.GetCellNumeric(r, 1), rawDate, out orderDt))
+                {
+                    line.HasValidOrderDate = true;
+                    line.OrderDate = orderDt;
+                    line.OrderDateErp = orderDt.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
+                }
+
+                DateTime delivDt;
+                if (TryParseExcelDate(sheet.GetCellNumeric(r, 8), sheet.GetCellText(r, 8), out delivDt))
+                {
+                    line.HasValidDeliveryDate = true;
+                    line.DeliveryDate = delivDt;
+                    line.DeliveryDateErp = delivDt.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
+                }
+
+                decimal qty = 0m;
+                if (rawQtyNum.HasValue)
+                {
+                    qty = Convert.ToDecimal(rawQtyNum.Value);
+                }
+                else if (!string.IsNullOrEmpty(rawQtyText))
+                {
+                    decimal.TryParse(rawQtyText.Replace(",", "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out qty);
+                }
+                line.QuantityPcs = qty;
+
+                double? weightNum = sheet.GetCellNumeric(r, 6);
+                if (weightNum.HasValue)
+                {
+                    line.ExpectedWeightKg = Convert.ToDecimal(weightNum.Value);
+                }
+
+                line.ExistingOrderType = NormalizeIdentifier(sheet.GetCellText(r, 12), sheet.GetCellNumeric(r, 12));
+                line.ExistingErpOrderNo = NormalizeIdentifier(sheet.GetCellText(r, 13), sheet.GetCellNumeric(r, 13));
+
+                var warnings = new List<string>();
+                bool blocking = false;
+
+                if (string.IsNullOrEmpty(line.RawItemCode))
+                {
+                    warnings.Add("Thiếu Mã Liệu");
+                    blocking = true;
+                }
+                if (line.QuantityPcs <= 0m)
+                {
+                    warnings.Add("Số lượng <= 0");
+                    blocking = true;
+                }
+                if (!line.HasValidOrderDate)
+                {
+                    warnings.Add("Lỗi Ngày nhận đơn");
+                    blocking = true;
+                }
+                if (!line.HasValidDeliveryDate)
+                {
+                    warnings.Add("Lỗi Ngày giao hoàn thành");
+                    blocking = true;
+                }
+                if (string.IsNullOrEmpty(line.CustomerPo))
+                {
+                    warnings.Add("Thiếu Số ĐH của KH (PO)");
+                }
+                if (line.HasValidOrderDate && line.HasValidDeliveryDate && line.DeliveryDate.Date < line.OrderDate.Date)
+                {
+                    warnings.Add("Cảnh báo: Ngày giao trước Ngày nhận đơn");
+                }
+
+                if (!string.IsNullOrEmpty(line.ErpItemCode))
+                {
+                    string dupKey = string.Format("{0}|{1}|{2}", line.CustomerPo, line.ErpItemCode, line.DeliveryDateErp);
+                    if (!seenKeys.Add(dupKey))
+                    {
+                        warnings.Add("Cảnh báo: Trùng Mã SP + Ngày giao trong cùng PO");
+                    }
+                }
+
+                line.HasBlockingError = blocking;
+                line.ValidationWarning = string.Join("; ", warnings.ToArray());
+
+                if (blocking)
+                {
+                    line.Selected = false;
+                    line.RunStatus = "Lỗi dữ liệu: " + line.ValidationWarning;
+                }
+                else if (!string.IsNullOrEmpty(line.ExistingErpOrderNo))
+                {
+                    line.Selected = false;
+                    line.RunStatus = "Đã có Mã ĐĐH: " + line.ExistingErpOrderNo;
+                }
+                else
+                {
+                    line.Selected = true;
+                    line.RunStatus = string.IsNullOrEmpty(line.ValidationWarning) ? "Chờ nhập mới" : line.ValidationWarning;
+                }
+
+                lines.Add(line);
+            }
+
+            return lines;
+        }
+
+        public static List<Copi06OrderBatch> BuildBatches(IEnumerable<Copi06OrderLine> lines, AppConfig config)
+        {
+            if (config == null) config = new AppConfig();
+            var batches = new List<Copi06OrderBatch>();
+            if (lines == null) return batches;
+
+            string defaultType = string.IsNullOrEmpty(config.DefaultOrderType) ? "2201" : config.DefaultOrderType.Trim();
+            string custCode = string.IsNullOrEmpty(config.DefaultCustomerCode) ? "YW01" : config.DefaultCustomerCode.Trim();
+
+            var map = new Dictionary<string, Copi06OrderBatch>(StringComparer.OrdinalIgnoreCase);
+            foreach (Copi06OrderLine line in lines)
+            {
+                if (line == null || !line.Selected || line.HasBlockingError) continue;
+                string orderType = !string.IsNullOrEmpty(line.ExistingOrderType) ? line.ExistingOrderType.Trim() : defaultType;
+                string key = string.Format("{0}||{1}||{2}", orderType, line.OrderDateErp, line.CustomerPo.Trim());
+
+                Copi06OrderBatch batch;
+                if (!map.TryGetValue(key, out batch))
+                {
+                    batch = new Copi06OrderBatch
+                    {
+                        OrderType = orderType,
+                        CustomerCode = custCode,
+                        OrderDateErp = line.OrderDateErp,
+                        CustomerPo = line.CustomerPo.Trim()
+                    };
+                    map[key] = batch;
+                    batches.Add(batch);
+                }
+                batch.Lines.Add(line);
+            }
+
+            return batches;
+        }
+
+        public static string BuildColumnsLMClipboardText(IEnumerable<Copi06OrderLine> allLines, string defaultOrderType)
+        {
+            if (allLines == null) return "";
+            List<Copi06OrderLine> list = allLines.OrderBy(l => l.ExcelRow).ToList();
+            if (list.Count == 0) return "";
+
+            int minRow = list.First().ExcelRow;
+            int maxRow = list.Last().ExcelRow;
+            var byRow = new Dictionary<int, Copi06OrderLine>();
+            foreach (Copi06OrderLine l in list) byRow[l.ExcelRow] = l;
+
+            var sb = new StringBuilder();
+            for (int r = minRow; r <= maxRow; r++)
+            {
+                if (r > minRow) sb.Append("\r\n");
+                Copi06OrderLine line;
+                if (byRow.TryGetValue(r, out line))
+                {
+                    string erpNo = line.GetEffectiveErpOrderNo();
+                    if (!string.IsNullOrEmpty(erpNo))
+                    {
+                        sb.Append(line.GetEffectiveOrderType(defaultOrderType));
+                        sb.Append('\t');
+                        sb.Append(erpNo);
+                    }
+                    else
+                    {
+                        sb.Append('\t');
+                    }
+                }
+                else
+                {
+                    sb.Append('\t');
+                }
+            }
+            return sb.ToString();
+        }
+
+        public static List<XlsxCellUpdate> BuildExcelWriteUpdates(IEnumerable<Copi06OrderLine> allLines, string defaultOrderType)
+        {
+            var updates = new List<XlsxCellUpdate>();
+            if (allLines == null) return updates;
+            foreach (Copi06OrderLine line in allLines)
+            {
+                if (line == null || string.IsNullOrEmpty(line.AssignedErpOrderNo)) continue;
+                string ordType = line.GetEffectiveOrderType(defaultOrderType);
+                updates.Add(new XlsxCellUpdate(line.ExcelRow, 12, ordType));
+                updates.Add(new XlsxCellUpdate(line.ExcelRow, 13, line.AssignedErpOrderNo));
+            }
+            return updates;
+        }
+
+        public static string ApplyItemPrefix(string rawItem, string prefix)
+        {
+            string clean = (rawItem ?? "").Trim();
+            if (string.IsNullOrEmpty(clean)) return "";
+            string p = (prefix ?? "").Trim();
+            if (string.IsNullOrEmpty(p)) return clean;
+            if (clean.StartsWith(p, StringComparison.OrdinalIgnoreCase)) return clean;
+            return p + clean;
+        }
+
+        public static bool TryParseExcelDate(double? numericValue, string textValue, out DateTime date)
+        {
+            date = default(DateTime);
+            if (numericValue.HasValue && numericValue.Value > 25000 && numericValue.Value < 90000)
+            {
+                try
+                {
+                    date = DateTime.FromOADate(numericValue.Value).Date;
+                    return true;
+                }
+                catch { }
+            }
+
+            string txt = (textValue ?? "").Trim();
+            if (string.IsNullOrEmpty(txt)) return false;
+
+            DateTime parsed;
+            if (DateTime.TryParseExact(txt, SupportedDateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out parsed))
+            {
+                date = parsed.Date;
+                return true;
+            }
+            if (DateTime.TryParse(txt, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out parsed))
+            {
+                date = parsed.Date;
+                return true;
+            }
+            if (DateTime.TryParse(txt, new CultureInfo("vi-VN"), DateTimeStyles.AllowWhiteSpaces, out parsed))
+            {
+                date = parsed.Date;
+                return true;
+            }
+            return false;
+        }
+
+        private static int DetectHeaderRow(XlsxSheetData sheet)
+        {
+            int limit = Math.Min(12, sheet.MaxRow);
+            for (int r = 1; r <= limit; r++)
+            {
+                string c2 = sheet.GetCellText(r, 2);
+                string c3 = sheet.GetCellText(r, 3);
+                if ((c3.IndexOf("Mã Liệu", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                    (c3.IndexOf("料", StringComparison.OrdinalIgnoreCase) >= 0) ||
+                    (c2.IndexOf("Số đơn hàng", StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    return r;
+                }
+            }
+            return 4;
+        }
+
+        private static string NormalizeIdentifier(string rawText, double? numericValue)
+        {
+            string txt = (rawText ?? "").Trim();
+            if (string.IsNullOrEmpty(txt) && !numericValue.HasValue) return "";
+            if (numericValue.HasValue && (txt.IndexOf('E') >= 0 || txt.IndexOf('e') >= 0 || txt.EndsWith(".0")))
+            {
+                double v = numericValue.Value;
+                if (Math.Abs(v - Math.Round(v)) < 1e-6 && Math.Abs(v) < 1e16)
+                {
+                    return ((long)Math.Round(v)).ToString(CultureInfo.InvariantCulture);
+                }
+            }
+            return txt;
+        }
+    }
+}
