@@ -25,6 +25,7 @@ namespace VonmaxErp.Modules.Copi06
         public bool Selected { get; set; }
         public bool HasBlockingError { get; set; }
         public string ValidationWarning { get; set; }
+        public string AppliedRuleNote { get; set; }
         public string AssignedOrderType { get; set; }
         public string AssignedErpOrderNo { get; set; }
         public string RunStatus { get; set; }
@@ -40,6 +41,7 @@ namespace VonmaxErp.Modules.Copi06
             ExistingOrderType = "";
             ExistingErpOrderNo = "";
             ValidationWarning = "";
+            AppliedRuleNote = "";
             AssignedOrderType = "";
             AssignedErpOrderNo = "";
             RunStatus = "";

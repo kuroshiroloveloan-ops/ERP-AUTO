@@ -76,7 +76,7 @@ namespace VonmaxErp.Tests
             var cfg = new AppConfig();
             List<Copi06OrderLine> lines = Copi06OrderParser.ParseSheet(sheet, cfg);
             Assert.Equal(3, lines.Count, "3 data rows parsed");
-            Assert.Equal("4-TYF5047-A/VI", lines[0].ErpItemCode, "Did not double-prefix 4-");
+            Assert.Equal("4-TYF5047-A", lines[0].ErpItemCode, "Did not double-prefix 4- and stripped /VI for PIONEER TPV");
             Assert.True(lines[0].Selected, "New valid row auto-selected");
 
             Assert.Contains("Ngày giao", lines[1].ValidationWarning, "Delivery before order date flagged");

@@ -60,8 +60,10 @@ namespace VonmaxErp.Modules.Copi06
                 line.ExcelRow = r;
                 line.CustomerPo = rawPo;
                 line.RawItemCode = rawItem;
-                line.ErpItemCode = ApplyItemPrefix(rawItem, prefix);
                 line.CustomerName = rawCust;
+                ItemCodeTransformResult tr = ItemCodeRuleEngine.Transform(rawItem, rawCust, config);
+                line.ErpItemCode = tr.ErpItemCode;
+                line.AppliedRuleNote = tr.AppliedRuleNote;
 
                 DateTime orderDt;
                 if (TryParseExcelDate(sheet.GetCellNumeric(r, 1), rawDate, out orderDt))
@@ -156,7 +158,12 @@ namespace VonmaxErp.Modules.Copi06
                 else
                 {
                     line.Selected = true;
-                    line.RunStatus = string.IsNullOrEmpty(line.ValidationWarning) ? "Chờ nhập mới" : line.ValidationWarning;
+                    if (!string.IsNullOrEmpty(line.ValidationWarning))
+                        line.RunStatus = line.ValidationWarning;
+                    else if (!string.IsNullOrEmpty(line.AppliedRuleNote))
+                        line.RunStatus = "Chờ nhập (" + line.AppliedRuleNote + ")";
+                    else
+                        line.RunStatus = "Chờ nhập mới";
                 }
 
                 lines.Add(line);
@@ -252,14 +259,71 @@ namespace VonmaxErp.Modules.Copi06
             return updates;
         }
 
+        public static void ReevaluateItemCodes(IList<Copi06OrderLine> lines, AppConfig config)
+        {
+            if (lines == null) return;
+            if (config == null) config = new AppConfig();
+
+            var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Copi06OrderLine line in lines)
+            {
+                if (line == null) continue;
+                ItemCodeTransformResult tr = ItemCodeRuleEngine.Transform(line.RawItemCode, line.CustomerName, config);
+                line.ErpItemCode = tr.ErpItemCode;
+                line.AppliedRuleNote = tr.AppliedRuleNote;
+
+                // Rebuild non-blocking duplicate warning cleanly
+                var warnings = new List<string>();
+                if (string.IsNullOrEmpty(line.RawItemCode)) warnings.Add("Thiếu Mã Liệu");
+                if (line.QuantityPcs <= 0m) warnings.Add("Số lượng <= 0");
+                if (!line.HasValidOrderDate) warnings.Add("Lỗi Ngày nhận đơn");
+                if (!line.HasValidDeliveryDate) warnings.Add("Lỗi Ngày giao hoàn thành");
+                if (string.IsNullOrEmpty(line.CustomerPo)) warnings.Add("Thiếu Số ĐH của KH (PO)");
+                if (line.HasValidOrderDate && line.HasValidDeliveryDate && line.DeliveryDate.Date < line.OrderDate.Date)
+                {
+                    warnings.Add("Cảnh báo: Ngày giao trước Ngày nhận đơn");
+                }
+                if (!string.IsNullOrEmpty(line.ErpItemCode))
+                {
+                    string dupKey = string.Format("{0}|{1}|{2}", line.CustomerPo, line.ErpItemCode, line.DeliveryDateErp);
+                    if (!seenKeys.Add(dupKey))
+                    {
+                        warnings.Add("Cảnh báo: Trùng Mã SP + Ngày giao trong cùng PO");
+                    }
+                }
+                line.ValidationWarning = string.Join("; ", warnings.ToArray());
+
+                if (string.IsNullOrEmpty(line.AssignedErpOrderNo))
+                {
+                    if (line.HasBlockingError)
+                    {
+                        line.RunStatus = "Lỗi dữ liệu: " + line.ValidationWarning;
+                    }
+                    else if (!string.IsNullOrEmpty(line.ExistingErpOrderNo))
+                    {
+                        line.RunStatus = !string.IsNullOrEmpty(line.AppliedRuleNote)
+                            ? string.Format("Đã có Mã ĐĐH: {0} ({1})", line.ExistingErpOrderNo, line.AppliedRuleNote)
+                            : ("Đã có Mã ĐĐH: " + line.ExistingErpOrderNo);
+                    }
+                    else if (!string.IsNullOrEmpty(line.ValidationWarning))
+                    {
+                        line.RunStatus = line.ValidationWarning;
+                    }
+                    else if (!string.IsNullOrEmpty(line.AppliedRuleNote))
+                    {
+                        line.RunStatus = "Chờ nhập (" + line.AppliedRuleNote + ")";
+                    }
+                    else
+                    {
+                        line.RunStatus = "Chờ nhập mới";
+                    }
+                }
+            }
+        }
+
         public static string ApplyItemPrefix(string rawItem, string prefix)
         {
-            string clean = (rawItem ?? "").Trim();
-            if (string.IsNullOrEmpty(clean)) return "";
-            string p = (prefix ?? "").Trim();
-            if (string.IsNullOrEmpty(p)) return clean;
-            if (clean.StartsWith(p, StringComparison.OrdinalIgnoreCase)) return clean;
-            return p + clean;
+            return ItemCodeRuleEngine.EnsurePrefix(rawItem, prefix);
         }
 
         public static bool TryParseExcelDate(double? numericValue, string textValue, out DateTime date)

@@ -16,6 +16,9 @@ namespace VonmaxErp.Core
         public string SpeedProfile { get; set; }
         public string DefaultOrdersFolder { get; set; }
         public string LastOpenedExcelPath { get; set; }
+        public bool RulesInitialized { get; set; }
+        public List<CustomerItemRule> CustomerRules { get; set; }
+        public List<SpecialItemMapping> SpecialItems { get; set; }
         public Dictionary<string, string> ModuleSettings { get; set; }
 
         public AppConfig()
@@ -28,6 +31,9 @@ namespace VonmaxErp.Core
             SpeedProfile = "Chuẩn";
             DefaultOrdersFolder = @"\\VONMAX-TERMINALB\業務部(Kinh doanh)\ĐƠN KHÁCH HÀNG\2026";
             LastOpenedExcelPath = "";
+            RulesInitialized = true;
+            CustomerRules = ItemCodeRuleEngine.CreateDefaultCustomerRules();
+            SpecialItems = new List<SpecialItemMapping>();
             ModuleSettings = new Dictionary<string, string>();
         }
 
@@ -55,6 +61,9 @@ namespace VonmaxErp.Core
                 if (cfg.ItemPrefix == null) cfg.ItemPrefix = "4-";
                 if (string.IsNullOrEmpty(cfg.TargetUnit)) cfg.TargetUnit = "PCS";
                 if (string.IsNullOrEmpty(cfg.SpeedProfile)) cfg.SpeedProfile = "Chuẩn";
+                if (cfg.CustomerRules == null) cfg.CustomerRules = ItemCodeRuleEngine.CreateDefaultCustomerRules();
+                if (cfg.SpecialItems == null) cfg.SpecialItems = new List<SpecialItemMapping>();
+                cfg.RulesInitialized = true;
                 if (cfg.ModuleSettings == null) cfg.ModuleSettings = new Dictionary<string, string>();
                 return cfg;
             }
