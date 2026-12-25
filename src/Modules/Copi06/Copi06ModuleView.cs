@@ -56,6 +56,7 @@ namespace VonmaxErp.Modules.Copi06
         private TextBox _txtUnit;
         private ComboBox _cmbSpeed;
         private CheckBox _chkAutoConfirm;
+        private ComboBox _cmbCustomerFilter;
 
         private Label _lblSummary;
         private DataGridView _grid;
@@ -210,35 +211,53 @@ namespace VonmaxErp.Modules.Copi06
             cfgBar.Controls.Add(btnProbeErp);
             root.Controls.Add(cfgBar, 0, 1);
 
-            // Row 2: Quick selection bar + Summary label
+            // Row 2: Quick selection bar + Customer filter + Summary label
             _selBar = new Panel { Dock = DockStyle.Fill };
             var selBar = _selBar;
-            var btnSelNew = CreateButton("Chọn đơn mới (chưa có Mã ĐĐH)", new Point(0, 3), new Size(210, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            var btnSelNew = CreateButton("Chọn đơn mới", new Point(0, 3), new Size(105, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
             btnSelNew.Click += delegate { SelectLines(mode: "new"); };
 
-            var btnSelAll = CreateButton("Chọn tất cả", new Point(216, 3), new Size(90, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            var btnSelAll = CreateButton("Chọn hết", new Point(110, 3), new Size(72, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
             btnSelAll.Click += delegate { SelectLines(mode: "all"); };
 
-            var btnSelNone = CreateButton("Bỏ chọn hết", new Point(312, 3), new Size(92, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            var btnSelNone = CreateButton("Bỏ hết", new Point(187, 3), new Size(64, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
             btnSelNone.Click += delegate { SelectLines(mode: "none"); };
 
-            var btnToggleHighlight = CreateButton("Tích chọn các dòng bôi đen", new Point(410, 3), new Size(180, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            var btnToggleHighlight = CreateButton("Chỉ tích dòng bôi đen", new Point(256, 3), new Size(146, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
             btnToggleHighlight.Click += delegate { SelectHighlightedRowsOnly(); };
+
+            var lblFilterCust = new Label { Text = "Chọn riêng KH:", AutoSize = true, Location = new Point(410, 8), ForeColor = Color.FromArgb(51, 65, 85) };
+            _cmbCustomerFilter = new ComboBox { Location = new Point(500, 4), Width = 135, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbCustomerFilter.Items.Add("-- Tất cả KH --");
+            _cmbCustomerFilter.SelectedIndex = 0;
+            _cmbCustomerFilter.SelectedIndexChanged += delegate
+            {
+                if (_suppressGridEvents || _isRunning || _cmbCustomerFilter.SelectedIndex <= 0) return;
+                string targetCust = _cmbCustomerFilter.SelectedItem.ToString();
+                foreach (Copi06OrderLine l in _lines)
+                {
+                    l.Selected = !l.HasBlockingError &&
+                                 string.IsNullOrEmpty(l.GetEffectiveErpOrderNo()) &&
+                                 string.Equals(l.CustomerName, targetCust, StringComparison.OrdinalIgnoreCase);
+                }
+                RefreshGridStatusOnly();
+            };
 
             _lblSummary = new Label
             {
-                Text = "Chưa nạp file Excel (có thể kéo-thả file .xlsx trực tiếp vào cửa sổ này).",
+                Text = "Chưa nạp file Excel (có thể kéo-thả file .xlsx trực tiếp vào đây).",
                 AutoSize = false,
                 TextAlign = ContentAlignment.MiddleRight,
-                Location = new Point(596, 4),
-                Size = new Size(370, 24),
+                Location = new Point(642, 4),
+                Size = new Size(324, 24),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 118, 110)
+                ForeColor = Color.FromArgb(15, 118, 110),
+                UseMnemonic = false
             };
 
             selBar.Width = 970;
-            selBar.Controls.AddRange(new Control[] { btnSelNew, btnSelAll, btnSelNone, btnToggleHighlight, _lblSummary });
+            selBar.Controls.AddRange(new Control[] { btnSelNew, btnSelAll, btnSelNone, btnToggleHighlight, lblFilterCust, _cmbCustomerFilter, _lblSummary });
             root.Controls.Add(selBar, 0, 2);
 
             // Row 3: DataGridView
@@ -337,9 +356,20 @@ namespace VonmaxErp.Modules.Copi06
             var miQuickSpec = new ToolStripMenuItem("Đặt Mã SP ERP đặc biệt cho mã đang chọn...");
             miQuickSpec.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
             miQuickSpec.Click += delegate { OpenQuickSpecialItemForSelectedOrBlank(); };
+
+            var miSet2202 = new ToolStripMenuItem("Đổi Loại ĐĐH -> 2202 (Đơn bù) cho dòng đang bôi đen");
+            miSet2202.Click += delegate { SetOrderTypeForHighlightedRows("2202"); };
+
+            var miSet2201 = new ToolStripMenuItem("Đổi Loại ĐĐH -> 2201 (Đơn thường) cho dòng đang bôi đen");
+            miSet2201.Click += delegate { SetOrderTypeForHighlightedRows("2201"); };
+
             var miOpenRules = new ToolStripMenuItem("Mở bảng Quy tắc Khách hàng & Mã đặc biệt...");
             miOpenRules.Click += delegate { OpenItemRulesManager(); };
+
             ctxMenu.Items.Add(miQuickSpec);
+            ctxMenu.Items.Add(new ToolStripSeparator());
+            ctxMenu.Items.Add(miSet2202);
+            ctxMenu.Items.Add(miSet2201);
             ctxMenu.Items.Add(new ToolStripSeparator());
             ctxMenu.Items.Add(miOpenRules);
             g.ContextMenuStrip = ctxMenu;
@@ -415,13 +445,46 @@ namespace VonmaxErp.Modules.Copi06
         private void LoadSheetData(string filePath, string sheetName)
         {
             XlsxSheetData sheetData = XlsxWorkbook.ReadSheet(filePath, sheetName);
-            _lines = Copi06OrderParser.ParseSheet(sheetData, _config);
+            _lines = Copi06OrderParser.ParseSheet(sheetData, _config, filePath);
+
+            if (_cmbCustomerFilter != null)
+            {
+                _suppressGridEvents = true;
+                _cmbCustomerFilter.Items.Clear();
+                _cmbCustomerFilter.Items.Add("-- Tất cả KH --");
+                foreach (string c in _lines.Select(l => l.CustomerName).Where(s => !string.IsNullOrEmpty(s)).Distinct())
+                {
+                    _cmbCustomerFilter.Items.Add(c);
+                }
+                _cmbCustomerFilter.SelectedIndex = 0;
+                _suppressGridEvents = false;
+            }
+
             PopulateGridFromLines();
 
             int newCount = _lines.Count(l => l.Selected);
             int existCount = _lines.Count(l => !string.IsNullOrEmpty(l.ExistingErpOrderNo));
-            AppendLog(string.Format("Đã nạp file [{0}] (Sheet: {1}) -> Tổng {2} dòng ({3} dòng mới chờ nhập, {4} dòng đã có Mã ĐĐH).",
-                Path.GetFileName(filePath), sheetName, _lines.Count, newCount, existCount));
+            int compCount = _lines.Count(l => l.GetEffectiveOrderType(_config.DefaultOrderType) == "2202");
+            string compNote = compCount > 0 ? string.Format(" [Phát hiện Đơn bù -> Loại ĐĐH 2202 cho {0} dòng]", compCount) : "";
+            AppendLog(string.Format("Đã nạp file [{0}] (Sheet: {1}) -> Tổng {2} dòng ({3} dòng mới chờ nhập, {4} dòng đã có Mã ĐĐH).{5}",
+                Path.GetFileName(filePath), sheetName, _lines.Count, newCount, existCount, compNote));
+        }
+
+        private void SetOrderTypeForHighlightedRows(string orderType)
+        {
+            if (_isRunning || _grid.SelectedRows.Count == 0) return;
+            foreach (DataGridViewRow r in _grid.SelectedRows)
+            {
+                if (r.Index >= 0 && r.Index < _lines.Count)
+                {
+                    _lines[r.Index].ExistingOrderType = orderType;
+                    if (string.IsNullOrEmpty(_lines[r.Index].AssignedErpOrderNo))
+                    {
+                        _lines[r.Index].RunStatus = "Chờ nhập (Loại ĐĐH: " + orderType + ")";
+                    }
+                }
+            }
+            RefreshGridStatusOnly();
         }
 
         private void PopulateGridFromLines()
@@ -763,6 +826,11 @@ namespace VonmaxErp.Modules.Copi06
         private void CopyColumnsLMToClipboard()
         {
             if (_lines == null || _lines.Count == 0) return;
+            if (!_lines.Any(l => !string.IsNullOrEmpty(l.GetEffectiveErpOrderNo())))
+            {
+                MessageBox.Show(this, "Hiện chưa có dòng nào có Mã ĐĐH ERP để copy!", "Chưa có Mã ĐĐH", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             SaveControlsIntoConfig();
             string clip = Copi06OrderParser.BuildColumnsLMClipboardText(_lines, _config.DefaultOrderType);
             if (string.IsNullOrEmpty(clip)) return;
@@ -807,9 +875,10 @@ namespace VonmaxErp.Modules.Copi06
             }
             catch (IOException)
             {
+                int firstRow = _lines.Count > 0 ? _lines.Min(l => l.ExcelRow) : 5;
                 DialogResult dr = MessageBox.Show(this,
                     "File Excel hiện đang mở trên WPS Office / Excel nên Windows khóa quyền ghi trực tiếp.\r\n\r\n" +
-                    "• Bấm [Yes] để Copy ngay 2 cột Loại ĐĐH + Mã ĐĐH rồi bạn sang WPS nhấn Ctrl+V tại ô L5 (nhanh nhất, không cần đóng WPS).\r\n" +
+                    string.Format("• Bấm [Yes] để Copy ngay 2 cột Loại ĐĐH + Mã ĐĐH rồi bạn sang WPS nhấn Ctrl+V tại ô L{0} (nhanh nhất, không cần đóng WPS).\r\n", firstRow) +
                     "• Hoặc đóng file trên WPS rồi bấm 'Ghi Mã ĐĐH vào file Excel' lại.",
                     "File đang mở trên WPS Office", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
                 if (dr == DialogResult.Yes)

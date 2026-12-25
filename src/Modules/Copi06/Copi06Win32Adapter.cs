@@ -375,12 +375,15 @@ namespace VonmaxErp.Modules.Copi06
             string refreshedNo = ErpWin32Driver.SafeGetText(_map.MaDdhEdit).Trim();
             if (!string.IsNullOrEmpty(refreshedNo)) generatedNo = refreshedNo;
 
-            // 4. Mã ĐĐH của KH (on DL GD 1 tab)
+            // 4. Mã ĐĐH của KH (on DL GD 1 tab) - skip if PO is blank (e.g. 2202 compensation order)
             CheckCancelOrThrow();
             RefreshFormMapEnsureDlGd1();
-            ErpWin32Driver.ClickControlCenter(_map.MaDdhKhEdit);
-            SleepCancelable(StepDelayMs / 2);
-            ErpWin32Driver.EnterEditTextVerified(_map.MaDdhKhEdit, customerPo, false, StepDelayMs);
+            if (!string.IsNullOrEmpty((customerPo ?? "").Trim()))
+            {
+                ErpWin32Driver.ClickControlCenter(_map.MaDdhKhEdit);
+                SleepCancelable(StepDelayMs / 2);
+                ErpWin32Driver.EnterEditTextVerified(_map.MaDdhKhEdit, customerPo.Trim(), false, StepDelayMs);
+            }
 
             return generatedNo;
         }
@@ -797,6 +800,10 @@ namespace VonmaxErp.Modules.Copi06
         private void EnsureNoUnexpectedPopup(string contextStep)
         {
             IntPtr msgForm = FindFirstProcessPopup("TMessageForm");
+            if (msgForm == IntPtr.Zero)
+            {
+                msgForm = FindFirstProcessPopup("#32770");
+            }
             if (msgForm != IntPtr.Zero)
             {
                 string title = ErpWin32Driver.SafeGetText(msgForm);

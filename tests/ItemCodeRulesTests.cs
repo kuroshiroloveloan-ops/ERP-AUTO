@@ -183,6 +183,16 @@ namespace VonmaxErp.Tests
                 RegexPattern = @"[A-Z]+\d+[A-Z]+\d+"
             });
             Assert.Equal("4-R19373A12", ItemCodeRuleEngine.Transform("XX-R19373A12/VN", "REGEX_CUST", cfg).ErpItemCode, "RegexExtract");
+
+            // 10. Export / Import Rules JSON backup round-trip for sharing across PCs
+            ItemCodeRuleEngine.UpsertSpecialItem(cfg, "PIONEER TPV", "SPEC-99/VI", "4-SPEC-99-CUSTOM", "Shared colleague rule");
+            string exportedJson = ItemCodeRuleEngine.ExportRulesJson(cfg);
+            var targetCfg = new AppConfig();
+            targetCfg.CustomerRules.Clear();
+            targetCfg.SpecialItems.Clear();
+            ItemCodeRuleEngine.ImportRulesJson(targetCfg, exportedJson);
+            Assert.Equal("4-SPEC-99-CUSTOM", ItemCodeRuleEngine.Transform("SPEC-99/VI", "PIONEER TPV", targetCfg).ErpItemCode, "Imported special item");
+            Assert.Equal("4-R19373A12", ItemCodeRuleEngine.Transform("XX-R19373A12/VN", "REGEX_CUST", targetCfg).ErpItemCode, "Imported custom regex rule");
         }
     }
 }

@@ -101,6 +101,20 @@ namespace VonmaxErp.Modules.Copi06
                     Log(logCallback, string.Format("  -> Đối chiếu Tổng SL khớp 100% ({0:N0} {1} | TL đóng gói ERP: {2:N1} KG | Thành tiền: {3:N2}). Đang bấm Vị trí lưu...",
                         totals.TotalQuantity, targetUnit, totals.TotalPackageWeightKg, totals.TotalAmount));
 
+                    if (batch.OrderType == "2201" && totals.TotalAmount <= 0m)
+                    {
+                        Log(logCallback, "  [CẢNH BÁO ĐƠN GIÁ] Đơn thương mại 2201 nhưng Thành tiền trên ERP đang bằng 0 — vui lòng kiểm tra lại Đơn giá khách hàng của mã hàng sau khi lưu!");
+                    }
+                    if (batch.TotalExpectedWeightKg > 10m && totals.TotalPackageWeightKg > 0m)
+                    {
+                        decimal weightDiffRatio = Math.Abs(totals.TotalPackageWeightKg - batch.TotalExpectedWeightKg) / batch.TotalExpectedWeightKg;
+                        if (weightDiffRatio > 0.08m)
+                        {
+                            Log(logCallback, string.Format("  [LƯU Ý TRỌNG LƯỢNG] TL đóng gói trên ERP ({0:N1} KG) chênh lệch với TL Excel ({1:N1} KG) — bạn có thể kiểm tra lại đơn trọng quy đổi.",
+                                totals.TotalPackageWeightKg, batch.TotalExpectedWeightKg));
+                        }
+                    }
+
                     string savedOrderNo = _ui.ClickSaveOrder();
                     if (string.IsNullOrEmpty(savedOrderNo)) savedOrderNo = draftNo;
                     res.GeneratedErpOrderNo = savedOrderNo;

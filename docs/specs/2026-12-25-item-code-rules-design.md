@@ -14,12 +14,12 @@ Cho phép phần mềm tự động biến đổi cột `Mã Liệu` trên file 
 1. **Ưu tiên 1 — Mã đặc biệt (`SpecialItemMappings`):**
    - Khớp chính xác `Mã Liệu` gốc (không phân biệt hoa/thường). Nếu có cả bản ghi gắn riêng cho khách hàng lẫn bản ghi chung (để trống tên KH), ưu tiên bản ghi khớp tên khách hàng trước.
    - Mặc định tự đảm bảo bắt đầu bằng tiền tố chung `4-` (vì tất cả mã trên hệ thống ERP của các khách hàng đều bắt đầu bằng `4-`).
-2. **Ưu tiên 2 — Quy tắc theo Khách hàng (`CustomerRules`):**
-   - Duyệt theo thứ tự danh sách các quy tắc đang bật (`Enabled = true`), khớp khi tên `Khách hàng` chứa từ khóa `CustomerPattern` (không phân biệt hoa/thường).
-   - **Quy tắc mặc định khởi tạo sẵn (kể cả khi nâng cấp từ `config.json` cũ):**
-     - `CustomerPattern = "PIONEER"` (`PIONEER TPV`, `PIONEER TRD`...)
-     - `CutFromDelimiter = "/"` (cắt sạch từ ký tự `/` đầu tiên trở về sau: `TYF7482-A/VI` → `TYF7482-A`, `TYC1066-A/VI-02` → `TYC1066-A`, `TYF7459-C/VI-QA-K2` → `TYF7459-C`).
-     - Ghép tiền tố `4-` → `4-TYF7482-A`, `4-TYC1066-A`, `4-TYF7459-C`.
-   - Các phép biến đổi hỗ trợ cho khách hàng tương lai: `CutFromDelimiter` (cắt từ ký tự chỉ định), `ReplaceSource` → `ReplaceTarget` (tìm/thay chuỗi), `TrimEndCount` (cắt N ký tự cuối), và `Prefix` (mặc định dùng `4-`).
+2. **Ưu tiên 2 — Quy tắc theo Khách hàng (`CustomerRules` — 10 chế độ linh hoạt):**
+   - Hỗ trợ nhập nhiều từ khóa khách hàng trên cùng một quy tắc (cách nhau dấu phẩy, ví dụ: `ESTEC, EVS, EVP, EIP`).
+   - Khi bấm `+ Thêm quy tắc Khách hàng mới`, mặc định ở chế độ **Giữ nguyên mã gốc** (không tự điền cứng dấu `/`).
+   - **2 quy tắc mặc định khởi tạo sẵn (tự cập nhật cả `config.json` cũ):**
+     1. **`PIONEER`** (`PIONEER TPV`, `PIONEER TRD`...): chế độ *Lấy phần TRƯỚC ký tự `/`*, ghép `4-` (`TYF7482-A/VI` → `4-TYF7482-A`).
+     2. **`ESTEC, EVS, EVP, EIP`**: chế độ *Chỉ lấy CỤM SỐ CHÍNH (dãy số dài nhất)*, ghép `4-` (`C12-769311` → `4-769311`, `C02-759058-LS` → `4-759058`).
+   - **10 chế độ tách mã cho mọi khách hàng về sau:** (1) Giữ nguyên mã gốc, (2) Chỉ lấy cụm số chính dài nhất, (3) Chỉ lấy tất cả chữ số 0-9, (4) Lấy phần trước ký tự phân cách, (5) Lấy phần sau ký tự phân cách, (6) Lấy phần chữ+số ở giữa 2 ký tự, (7) Tách theo dấu lấy phần thứ K, (8) Cắt bỏ N ký tự đầu / M ký tự cuối, (9) Lấy theo vị trí từ X độ dài Y, (10) Biểu thức nâng cao Regex; kết hợp tùy chọn Tìm & Thay chuỗi phụ.
 3. **Ưu tiên 3 — Mặc định toàn cục:** Ghép tiền tố `4-` trước `Mã Liệu` cho mọi khách hàng còn lại.
 4. **Cập nhật tức thì:** Sau khi thêm/sửa quy tắc hoặc thêm nhanh mã đặc biệt từ bảng đơn hàng, toàn bộ các dòng đang mở được tính lại `Mã SP ERP` và kiểm tra lại cảnh báo trùng mã trong cùng PO ngay lập tức.

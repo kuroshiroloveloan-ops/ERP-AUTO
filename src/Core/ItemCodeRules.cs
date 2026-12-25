@@ -4,9 +4,16 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 
 namespace VonmaxErp.Core
 {
+    public class RulesBackupBundle
+    {
+        public string ItemPrefix { get; set; }
+        public List<CustomerItemRule> CustomerRules { get; set; }
+        public List<SpecialItemMapping> SpecialItems { get; set; }
+    }
     public static class CustomerRuleModes
     {
         public const string KeepOriginal = "KeepOriginal";
@@ -528,6 +535,46 @@ namespace VonmaxErp.Core
                     TargetErpCode = cleanTarget,
                     Note = note ?? ""
                 });
+            }
+        }
+
+        public static string ExportRulesJson(AppConfig config)
+        {
+            if (config == null) config = new AppConfig();
+            var bundle = new RulesBackupBundle
+            {
+                ItemPrefix = config.ItemPrefix ?? "4-",
+                CustomerRules = config.CustomerRules ?? new List<CustomerItemRule>(),
+                SpecialItems = config.SpecialItems ?? new List<SpecialItemMapping>()
+            };
+            var ser = new JavaScriptSerializer();
+            return ser.Serialize(bundle);
+        }
+
+        public static void ImportRulesJson(AppConfig targetConfig, string json)
+        {
+            if (targetConfig == null) throw new ArgumentNullException("targetConfig");
+            if (string.IsNullOrEmpty(json)) throw new ArgumentException("Dữ liệu file quy tắc trống.");
+
+            var ser = new JavaScriptSerializer();
+            RulesBackupBundle bundle = ser.Deserialize<RulesBackupBundle>(json);
+            if (bundle == null) throw new InvalidOperationException("Định dạng file quy tắc không hợp lệ.");
+
+            if (!string.IsNullOrEmpty(bundle.ItemPrefix))
+            {
+                targetConfig.ItemPrefix = bundle.ItemPrefix;
+            }
+            if (bundle.CustomerRules != null)
+            {
+                foreach (CustomerItemRule r in bundle.CustomerRules)
+                {
+                    if (r != null) r.NormalizeLegacyFields();
+                }
+                targetConfig.CustomerRules = bundle.CustomerRules;
+            }
+            if (bundle.SpecialItems != null)
+            {
+                targetConfig.SpecialItems = bundle.SpecialItems;
             }
         }
 

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using VonmaxErp.Core;
 using VonmaxErp.Excel;
 
@@ -21,13 +23,13 @@ namespace VonmaxErp.Modules.Copi06
             "M/d/yyyy", "MM/dd/yyyy"
         };
 
-        public static List<Copi06OrderLine> ParseSheet(XlsxSheetData sheet, AppConfig config)
+        public static List<Copi06OrderLine> ParseSheet(XlsxSheetData sheet, AppConfig config, string sourceFileName = null)
         {
             if (sheet == null) throw new ArgumentNullException("sheet");
             if (config == null) config = new AppConfig();
 
             int headerRow = DetectHeaderRow(sheet);
-            string prefix = config.ItemPrefix ?? "4-";
+            bool isCompensationFile = IsCompensationText(Path.GetFileNameWithoutExtension(sourceFileName ?? ""));
 
             var lines = new List<Copi06OrderLine>();
             var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -98,8 +100,14 @@ namespace VonmaxErp.Modules.Copi06
                     line.ExpectedWeightKg = Convert.ToDecimal(weightNum.Value);
                 }
 
+                string rawNote = sheet.GetCellText(r, 10).Trim();
                 line.ExistingOrderType = NormalizeIdentifier(sheet.GetCellText(r, 12), sheet.GetCellNumeric(r, 12));
                 line.ExistingErpOrderNo = NormalizeIdentifier(sheet.GetCellText(r, 13), sheet.GetCellNumeric(r, 13));
+
+                if (string.IsNullOrEmpty(line.ExistingOrderType) && (isCompensationFile || IsCompensationText(rawNote)))
+                {
+                    line.ExistingOrderType = "2202";
+                }
 
                 var warnings = new List<string>();
                 bool blocking = false;
@@ -124,7 +132,7 @@ namespace VonmaxErp.Modules.Copi06
                     warnings.Add("Lỗi Ngày giao hoàn thành");
                     blocking = true;
                 }
-                if (string.IsNullOrEmpty(line.CustomerPo))
+                if (string.IsNullOrEmpty(line.CustomerPo) && line.ExistingOrderType != "2202")
                 {
                     warnings.Add("Thiếu Số ĐH của KH (PO)");
                 }
@@ -185,8 +193,10 @@ namespace VonmaxErp.Modules.Copi06
             foreach (Copi06OrderLine line in lines)
             {
                 if (line == null || !line.Selected || line.HasBlockingError) continue;
-                string orderType = !string.IsNullOrEmpty(line.ExistingOrderType) ? line.ExistingOrderType.Trim() : defaultType;
-                string key = string.Format("{0}||{1}||{2}", orderType, line.OrderDateErp, line.CustomerPo.Trim());
+                string orderType = line.GetEffectiveOrderType(defaultType).Trim();
+                string poTrim = (line.CustomerPo ?? "").Trim();
+                string custDisambiguator = string.IsNullOrEmpty(poTrim) ? (line.CustomerName ?? "").Trim() : "";
+                string key = string.Format("{0}||{1}||{2}||{3}", orderType, line.OrderDateErp, poTrim, custDisambiguator);
 
                 Copi06OrderBatch batch;
                 if (!map.TryGetValue(key, out batch))
@@ -376,6 +386,12 @@ namespace VonmaxErp.Modules.Copi06
                 }
             }
             return 4;
+        }
+
+        private static bool IsCompensationText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            return Regex.IsMatch(text, @"(^|[\s\-_(\[\.])bù($|[\s\-_)\]\.])", RegexOptions.IgnoreCase);
         }
 
         private static string NormalizeIdentifier(string rawText, double? numericValue)

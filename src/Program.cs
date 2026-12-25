@@ -29,14 +29,24 @@ namespace VonmaxErp
             var modules = new List<IErpModule> { copi06, copi08 };
 
             var mainForm = new MainForm(config, configPath, logDir, modules);
-            if (args != null && args.Length > 0 && File.Exists(args[0]))
+            mainForm.Shown += delegate
             {
-                mainForm.Shown += delegate { copi06.ActiveView.LoadExcelFile(args[0]); };
-            }
-            else if (!string.IsNullOrEmpty(config.LastOpenedExcelPath) && File.Exists(config.LastOpenedExcelPath))
-            {
-                mainForm.Shown += delegate { copi06.ActiveView.LoadExcelFile(config.LastOpenedExcelPath); };
-            }
+                string initialPath = (args != null && args.Length > 0 && !string.IsNullOrEmpty(args[0]))
+                    ? args[0]
+                    : config.LastOpenedExcelPath;
+
+                if (!string.IsNullOrEmpty(initialPath))
+                {
+                    try
+                    {
+                        if (File.Exists(initialPath))
+                        {
+                            copi06.ActiveView.LoadExcelFile(initialPath);
+                        }
+                    }
+                    catch { }
+                }
+            };
 
             Application.Run(mainForm);
         }

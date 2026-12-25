@@ -107,5 +107,43 @@ namespace VonmaxErp.Tests
             Assert.True(Copi06OrderParser.TryParseExcelDate(null, "20261223", out d3), "Parses compact 20261223");
             Assert.Equal("2026/12/23", d3.ToString("yyyy/MM/dd"), "Compact 20261223");
         }
+
+        [Fact]
+        public void ParseSheetAndBuildBatches_CompensationFileAutoSuggests2202AndBlankPosDoNotMergeDifferentCustomers()
+        {
+            var sheet = new XlsxSheetData("202507");
+            sheet.SetCell(4, 1, "Ngày nhận đơn", null);
+            sheet.SetCell(4, 2, "Số đơn hàng của KH", null);
+            sheet.SetCell(4, 3, "Mã Liệu", null);
+            sheet.SetCell(4, 4, "Khách hàng", null);
+            sheet.SetCell(4, 5, "Số lượng đơn hàng", null);
+            sheet.SetCell(4, 8, "Ngày khách hàng yêu cầu hoàn thành", null);
+
+            // Row 5: Blank PO for FOSTER FSM in a "Bù" file
+            sheet.SetCell(5, 1, "19-Dec-26", null);
+            sheet.SetCell(5, 2, "", null);
+            sheet.SetCell(5, 3, "616233", null);
+            sheet.SetCell(5, 4, "FOSTER FSM", null);
+            sheet.SetCell(5, 5, "1552", 1552);
+            sheet.SetCell(5, 8, "21-Dec-26", null);
+
+            // Row 6: Blank PO for ESTEC EVP on the SAME date in the SAME "Bù" file
+            sheet.SetCell(6, 1, "19-Dec-26", null);
+            sheet.SetCell(6, 2, "", null);
+            sheet.SetCell(6, 3, "C12-769311", null);
+            sheet.SetCell(6, 4, "ESTEC EVP", null);
+            sheet.SetCell(6, 5, "117", 117);
+            sheet.SetCell(6, 8, "21-Dec-26", null);
+
+            var cfg = new AppConfig();
+            List<Copi06OrderLine> lines = Copi06OrderParser.ParseSheet(sheet, cfg, "Đơn hàng của khách hàng 19.Dec - Bù EVP.xlsx");
+            Assert.Equal(2, lines.Count, "2 compensation rows");
+            Assert.Equal("2202", lines[0].GetEffectiveOrderType(cfg.DefaultOrderType), "Auto-detected 2202 from 'Bù' filename");
+            Assert.Equal("2202", lines[1].GetEffectiveOrderType(cfg.DefaultOrderType), "Auto-detected 2202 on row 2");
+
+            List<Copi06OrderBatch> batches = Copi06OrderParser.BuildBatches(lines, cfg);
+            Assert.Equal(2, batches.Count, "Blank-PO rows for different customers MUST NOT merge into 1 batch");
+            Assert.Equal("2202", batches[0].OrderType, "Batch 0 uses 2202");
+        }
     }
 }

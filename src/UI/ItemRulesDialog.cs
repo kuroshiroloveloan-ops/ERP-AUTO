@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Windows.Forms;
 using VonmaxErp.Core;
 
@@ -166,12 +168,30 @@ namespace VonmaxErp.UI
             testBox.Controls.AddRange(new Control[] { lblTry, lblCust, _txtTestCustomer, lblRaw, _txtTestRawCode, _lblTestOutput });
             root.Controls.Add(testBox, 0, 1);
 
-            // Bottom save / cancel bar
+            // Bottom save / cancel bar + Export/Import backup buttons
             var bottomBar = new Panel { Dock = DockStyle.Fill };
+            var btnExport = new Button
+            {
+                Text = "Xuất file sao lưu (.json)",
+                UseMnemonic = false,
+                Size = new Size(165, 30),
+                Location = new Point(2, 6)
+            };
+            btnExport.Click += delegate { ExportRulesToFile(); };
+
+            var btnImport = new Button
+            {
+                Text = "Nhập file quy tắc (.json)",
+                UseMnemonic = false,
+                Size = new Size(168, 30),
+                Location = new Point(174, 6)
+            };
+            btnImport.Click += delegate { ImportRulesFromFile(); };
+
             var lblHint = new Label
             {
-                Text = "Lưu ý: Mọi mã sau khi tách theo quy tắc đều tự động ghép tiền tố '" + (_targetConfig.ItemPrefix ?? "4-") + "' ở đầu.",
-                Location = new Point(4, 11),
+                Text = "Mọi mã đều tự ghép tiền tố '" + (_targetConfig.ItemPrefix ?? "4-") + "'.",
+                Location = new Point(352, 12),
                 AutoSize = true,
                 ForeColor = Color.FromArgb(71, 85, 105),
                 UseMnemonic = false
@@ -202,7 +222,7 @@ namespace VonmaxErp.UI
             };
 
             bottomBar.Width = 930;
-            bottomBar.Controls.AddRange(new Control[] { lblHint, btnSave, btnCancel });
+            bottomBar.Controls.AddRange(new Control[] { btnExport, btnImport, lblHint, btnSave, btnCancel });
             root.Controls.Add(bottomBar, 0, 2);
 
             Controls.Add(root);
@@ -769,6 +789,60 @@ namespace VonmaxErp.UI
             _lblTestOutput.Text = string.IsNullOrEmpty(res.AppliedRuleNote)
                 ? ("-> Mã SP ERP:  " + res.ErpItemCode)
                 : string.Format("-> Mã SP ERP:  {0}  ({1})", res.ErpItemCode, res.AppliedRuleNote);
+        }
+
+        private void ExportRulesToFile()
+        {
+            _gridSpecialItems.EndEdit();
+            AppConfig draft = BuildDraftConfig();
+            using (var sfd = new SaveFileDialog())
+            {
+                sfd.Title = "Xuất file sao lưu Quy tắc Khách hàng & Mã đặc biệt";
+                sfd.Filter = "JSON Rules (*.json)|*.json";
+                sfd.FileName = string.Format("Vonmax_QuyTacMaSP_{0:yyyyMMdd}.json", DateTime.Now);
+                if (sfd.ShowDialog(this) == DialogResult.OK)
+                {
+                    File.WriteAllText(sfd.FileName, ItemCodeRuleEngine.ExportRulesJson(draft), Encoding.UTF8);
+                    MessageBox.Show(this, "Đã xuất file sao lưu quy tắc thành công!\r\nBạn có thể lưu trữ hoặc gửi file này sang máy đồng nghiệp để nạp vào.",
+                        "Xuất quy tắc thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+        }
+
+        private void ImportRulesFromFile()
+        {
+            using (var ofd = new OpenFileDialog())
+            {
+                ofd.Title = "Chọn file Quy tắc Khách hàng & Mã đặc biệt (.json)";
+                ofd.Filter = "JSON Rules (*.json)|*.json";
+                if (ofd.ShowDialog(this) == DialogResult.OK)
+                {
+                    try
+                    {
+                        string json = File.ReadAllText(ofd.FileName, Encoding.UTF8);
+                        var tempCfg = new AppConfig { ItemPrefix = _targetConfig.ItemPrefix ?? "4-" };
+                        ItemCodeRuleEngine.ImportRulesJson(tempCfg, json);
+
+                        _draftCustomerRules.Clear();
+                        if (tempCfg.CustomerRules != null)
+                        {
+                            foreach (CustomerItemRule r in tempCfg.CustomerRules)
+                                if (r != null) _draftCustomerRules.Add(r.Clone());
+                        }
+                        _targetConfig.SpecialItems = tempCfg.SpecialItems ?? new List<SpecialItemMapping>();
+
+                        RefreshCustomerRulesGrid(0);
+                        PopulateSpecialItemsGrid();
+                        RefreshSandboxPreview();
+                        MessageBox.Show(this, "Đã nạp bộ quy tắc từ file thành công! Hãy kiểm tra và bấm 'Lưu & Áp dụng ngay'.",
+                            "Nhập quy tắc thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, "Không đọc được file quy tắc:\r\n" + ex.Message, "Lỗi file", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+            }
         }
 
         private void OnSaveAndApplyClicked(object sender, EventArgs e)

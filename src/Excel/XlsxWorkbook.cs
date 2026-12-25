@@ -85,7 +85,7 @@ namespace VonmaxErp.Excel
 
         public static List<string> GetSheetNames(string path)
         {
-            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
             {
                 List<SheetEntryInfo> infos = ResolveSheets(zip);
@@ -97,7 +97,7 @@ namespace VonmaxErp.Excel
 
         public static XlsxSheetData ReadSheet(string path, string sheetName)
         {
-            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Read))
             {
                 List<SheetEntryInfo> sheets = ResolveSheets(zip);
@@ -277,6 +277,10 @@ namespace VonmaxErp.Excel
                     {
                         foreach (ZipArchiveEntry oldEntry in inZip.Entries)
                         {
+                            if (oldEntry.FullName.EndsWith("/") && string.IsNullOrEmpty(oldEntry.Name))
+                            {
+                                continue;
+                            }
                             ZipArchiveEntry newEntry = outZip.CreateEntry(oldEntry.FullName, CompressionLevel.Optimal);
                             newEntry.LastWriteTime = oldEntry.LastWriteTime;
                             using (Stream outEntryStream = newEntry.Open())
@@ -300,9 +304,9 @@ namespace VonmaxErp.Excel
                     }
 
                     targetFs.Position = 0;
-                    targetFs.SetLength(0);
                     outMem.Position = 0;
                     outMem.CopyTo(targetFs);
+                    targetFs.SetLength(outMem.Length);
                     targetFs.Flush(true);
                 }
             }
@@ -492,6 +496,7 @@ namespace VonmaxErp.Excel
         private static string NormalizeZipPath(string relTarget)
         {
             string p = (relTarget ?? "").Replace('\\', '/').Trim();
+            while (p.StartsWith("./")) p = p.Substring(2);
             if (p.StartsWith("/")) return p.TrimStart('/');
             if (p.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)) return p;
             return "xl/" + p;
