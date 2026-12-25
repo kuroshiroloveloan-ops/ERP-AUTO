@@ -10,6 +10,7 @@ using System.Threading;
 using System.Windows.Forms;
 using VonmaxErp.Core;
 using VonmaxErp.Excel;
+using VonmaxErp.Win32;
 
 namespace VonmaxErp.Modules.Copi06
 {
@@ -42,6 +43,10 @@ namespace VonmaxErp.Modules.Copi06
         private readonly string _auditLogDir;
         private readonly Action<string> _log;
 
+        private const int HotkeyIdStopF12 = 0x564D;
+        private Panel _fileBar;
+        private FlowLayoutPanel _cfgBar;
+        private Panel _selBar;
         private TextBox _txtFilePath;
         private ComboBox _cmbSheet;
         private TextBox _txtOrderType;
@@ -103,7 +108,8 @@ namespace VonmaxErp.Modules.Copi06
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46f));
 
             // Row 0: File picker bar
-            var fileBar = new Panel { Dock = DockStyle.Fill };
+            _fileBar = new Panel { Dock = DockStyle.Fill };
+            var fileBar = _fileBar;
             var lblFile = new Label { Text = "File Excel:", AutoSize = true, Location = new Point(2, 9), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
             _txtFilePath = new TextBox { Location = new Point(70, 6), Width = 420, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, ReadOnly = false };
 
@@ -134,7 +140,7 @@ namespace VonmaxErp.Modules.Copi06
             root.Controls.Add(fileBar, 0, 0);
 
             // Row 1: ERP settings + Check COPI06 button
-            var cfgBar = new FlowLayoutPanel
+            _cfgBar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
@@ -143,6 +149,7 @@ namespace VonmaxErp.Modules.Copi06
                 BorderStyle = BorderStyle.FixedSingle,
                 Padding = new Padding(6, 5, 6, 3)
             };
+            var cfgBar = _cfgBar;
 
             _txtOrderType = new TextBox { Width = 48 };
             _txtCustomerCode = new TextBox { Width = 58 };
@@ -191,7 +198,8 @@ namespace VonmaxErp.Modules.Copi06
             root.Controls.Add(cfgBar, 0, 1);
 
             // Row 2: Quick selection bar + Summary label
-            var selBar = new Panel { Dock = DockStyle.Fill };
+            _selBar = new Panel { Dock = DockStyle.Fill };
+            var selBar = _selBar;
             var btnSelNew = CreateButton("Chọn đơn mới (chưa có Mã ĐĐH)", new Point(0, 3), new Size(210, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
             btnSelNew.Click += delegate { SelectLines(mode: "new"); };
 
@@ -287,24 +295,24 @@ namespace VonmaxErp.Modules.Copi06
             g.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
             g.EnableHeadersVisualStyles = false;
 
-            g.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Selected", HeaderText = "Nhập", Width = 46, ReadOnly = false });
-            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "ExcelRow", HeaderText = "Dòng", Width = 48, ReadOnly = true });
-            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "OrderDate", HeaderText = "Ngày CT", Width = 86, ReadOnly = true });
-            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "CustomerPo", HeaderText = "Số ĐH của KH (PO)", Width = 145, ReadOnly = true });
-            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "ErpItemCode", HeaderText = "Mã SP ERP", Width = 118, ReadOnly = true });
-            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "CustomerName", HeaderText = "Khách hàng", Width = 105, ReadOnly = true });
+            g.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Selected", HeaderText = "Nhập", Width = 44, ReadOnly = false });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "ExcelRow", HeaderText = "Dòng", Width = 46, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "OrderDate", HeaderText = "Ngày CT", Width = 80, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "CustomerPo", HeaderText = "Số ĐH của KH (PO)", Width = 132, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "ErpItemCode", HeaderText = "Mã SP ERP", Width = 108, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "CustomerName", HeaderText = "Khách hàng", Width = 96, ReadOnly = true });
 
-            var colQty = new DataGridViewTextBoxColumn { Name = "QuantityPcs", HeaderText = "SL đặt (pcs)", Width = 96, ReadOnly = true };
+            var colQty = new DataGridViewTextBoxColumn { Name = "QuantityPcs", HeaderText = "SL đặt (pcs)", Width = 86, ReadOnly = true };
             colQty.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             g.Columns.Add(colQty);
 
-            var colKg = new DataGridViewTextBoxColumn { Name = "WeightKg", HeaderText = "TL (KG)", Width = 72, ReadOnly = true };
+            var colKg = new DataGridViewTextBoxColumn { Name = "WeightKg", HeaderText = "TL (KG)", Width = 66, ReadOnly = true };
             colKg.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             g.Columns.Add(colKg);
 
-            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "DeliveryDate", HeaderText = "Ngày giao", Width = 86, ReadOnly = true });
-            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "ErpOrderNo", HeaderText = "Mã ĐĐH ERP", Width = 108, ReadOnly = true });
-            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Trạng thái / Kiểm tra", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 170, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "DeliveryDate", HeaderText = "Ngày giao", Width = 80, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "ErpOrderNo", HeaderText = "Mã ĐĐH ERP", Width = 102, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Trạng thái / Kiểm tra", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 155, ReadOnly = true });
 
             g.CurrentCellDirtyStateChanged += delegate
             {
@@ -734,11 +742,51 @@ namespace VonmaxErp.Modules.Copi06
             }
         }
 
+        public bool IsAutomationRunning
+        {
+            get { return _isRunning; }
+        }
+
+        public void RequestCancellation()
+        {
+            _cancelRequested = true;
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == (int)NativeWin32.WM_HOTKEY && m.WParam.ToInt32() == HotkeyIdStopF12)
+            {
+                if (_isRunning)
+                {
+                    _cancelRequested = true;
+                    AppendLog("Đã nhận phím nóng dừng khẩn cấp F12!");
+                }
+            }
+            base.WndProc(ref m);
+        }
+
         private void SetRunningUiState(bool running)
         {
             _btnStart.Enabled = !running;
             _btnStop.Enabled = running;
             _btnWriteExcel.Enabled = !running;
+            _btnCopyClip.Enabled = !running;
+            if (_fileBar != null) _fileBar.Enabled = !running;
+            if (_cfgBar != null) _cfgBar.Enabled = !running;
+            if (_selBar != null) _selBar.Enabled = !running;
+            if (_grid != null && _grid.Columns.Count > 0) _grid.Columns[0].ReadOnly = running;
+
+            try
+            {
+                if (IsHandleCreated)
+                {
+                    if (running)
+                        NativeWin32.RegisterHotKey(Handle, HotkeyIdStopF12, 0, NativeWin32.VK_F12);
+                    else
+                        NativeWin32.UnregisterHotKey(Handle, HotkeyIdStopF12);
+                }
+            }
+            catch { }
         }
 
         private void LoadConfigIntoControls()

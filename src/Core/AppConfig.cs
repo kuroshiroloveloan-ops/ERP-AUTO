@@ -67,14 +67,21 @@ namespace VonmaxErp.Core
         public void Save(string path)
         {
             if (string.IsNullOrEmpty(path)) return;
-            string dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            try
             {
-                Directory.CreateDirectory(dir);
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                var ser = new JavaScriptSerializer();
+                string json = ser.Serialize(this);
+                File.WriteAllText(path, json, Encoding.UTF8);
             }
-            var ser = new JavaScriptSerializer();
-            string json = ser.Serialize(this);
-            File.WriteAllText(path, json, Encoding.UTF8);
+            catch
+            {
+                // Ignore config write failures on read-only folders
+            }
         }
     }
 }

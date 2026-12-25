@@ -12,9 +12,12 @@ namespace VonmaxErp.Modules.Copi06
     {
         private static readonly string[] SupportedDateFormats = new string[]
         {
+            "yyyyMMdd",
             "d-MMM-yy", "dd-MMM-yy", "d-MMM-yyyy", "dd-MMM-yyyy",
             "yyyy/M/d", "yyyy/MM/dd", "yyyy-M-d", "yyyy-MM-dd",
-            "d/M/yyyy", "dd/MM/yyyy", "yyyy.M.d", "yyyy.MM.dd",
+            "d/M/yyyy", "dd/MM/yyyy", "d/M/yy", "dd/MM/yy",
+            "d-M-yyyy", "dd-MM-yyyy", "d-M-yy", "dd-MM-yy",
+            "yyyy.M.d", "yyyy.MM.dd", "d.M.yyyy", "dd.MM.yyyy",
             "M/d/yyyy", "MM/dd/yyyy"
         };
 
@@ -281,12 +284,12 @@ namespace VonmaxErp.Modules.Copi06
                 date = parsed.Date;
                 return true;
             }
-            if (DateTime.TryParse(txt, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out parsed))
+            if (DateTime.TryParse(txt, new CultureInfo("vi-VN"), DateTimeStyles.AllowWhiteSpaces, out parsed))
             {
                 date = parsed.Date;
                 return true;
             }
-            if (DateTime.TryParse(txt, new CultureInfo("vi-VN"), DateTimeStyles.AllowWhiteSpaces, out parsed))
+            if (DateTime.TryParse(txt, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out parsed))
             {
                 date = parsed.Date;
                 return true;

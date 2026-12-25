@@ -126,20 +126,27 @@ namespace VonmaxErp.Modules.Copi06
                     }
 
                     res.Success = true;
-                    AuditHistoryLogger.Append(_auditLogDir, new AuditHistoryEntry
+                    try
                     {
-                        Timestamp = DateTime.Now,
-                        ModuleCode = "COPI06",
-                        SourceFile = Path.GetFileName(sourceFileName ?? ""),
-                        CustomerPo = batch.CustomerPo,
-                        OrderType = batch.OrderType,
-                        ErpOrderNo = savedOrderNo,
-                        LineCount = batch.Lines.Count,
-                        TotalQuantity = batch.TotalQuantityPcs,
-                        Confirmed = res.Confirmed,
-                        Note = string.Format("Customers={0}; WeightKG={1:F1}; Amount={2:F2}",
-                            batch.CustomerNamesSummary, res.ErpTotalWeightKg, res.ErpTotalAmount)
-                    });
+                        AuditHistoryLogger.Append(_auditLogDir, new AuditHistoryEntry
+                        {
+                            Timestamp = DateTime.Now,
+                            ModuleCode = "COPI06",
+                            SourceFile = Path.GetFileName(sourceFileName ?? ""),
+                            CustomerPo = batch.CustomerPo,
+                            OrderType = batch.OrderType,
+                            ErpOrderNo = savedOrderNo,
+                            LineCount = batch.Lines.Count,
+                            TotalQuantity = batch.TotalQuantityPcs,
+                            Confirmed = res.Confirmed,
+                            Note = string.Format("Customers={0}; WeightKG={1:F1}; Amount={2:F2}",
+                                batch.CustomerNamesSummary, res.ErpTotalWeightKg, res.ErpTotalAmount)
+                        });
+                    }
+                    catch (Exception logEx)
+                    {
+                        Log(logCallback, "  [Lưu ý] Không ghi được file CSV lịch sử (có thể đang mở trên WPS): " + logEx.Message);
+                    }
 
                     Log(logCallback, string.Format("[HOÀN TẤT ĐƠN {0}/{1}] PO [{2}] -> Mã ĐĐH ERP: {3} ({4})",
                         bIdx + 1, batches.Count, batch.CustomerPo, savedOrderNo, res.Confirmed ? "Đã Xác nhận" : "Đã Lưu nháp"));

@@ -41,29 +41,44 @@ namespace VonmaxErp.Core
 
             lock (SyncLock)
             {
-                bool writeHeader = !File.Exists(fullPath);
-                var sb = new StringBuilder();
-                if (writeHeader)
+                string targetPath = fullPath;
+                try
                 {
-                    sb.AppendLine("Timestamp,ModuleCode,SourceFile,CustomerPo,OrderType,ErpOrderNo,LineCount,TotalQuantity,Confirmed,Note");
+                    WriteEntryToFile(targetPath, ts, entry);
+                    return targetPath;
                 }
-                sb.AppendLine(string.Join(",", new string[]
+                catch (IOException)
                 {
-                    EscapeCsv(ts.ToString("yyyy-MM-dd HH:mm:ss")),
-                    EscapeCsv(entry.ModuleCode),
-                    EscapeCsv(entry.SourceFile),
-                    EscapeCsv(entry.CustomerPo),
-                    EscapeCsv(entry.OrderType),
-                    EscapeCsv(entry.ErpOrderNo),
-                    entry.LineCount.ToString(CultureInfo.InvariantCulture),
-                    entry.TotalQuantity.ToString(CultureInfo.InvariantCulture),
-                    entry.Confirmed ? "YES" : "NO",
-                    EscapeCsv(entry.Note)
-                }));
-
-                File.AppendAllText(fullPath, sb.ToString(), new UTF8Encoding(true));
+                    string fallbackPath = Path.Combine(logDirectory, string.Format("history_{0:yyyyMM}_pending.csv", ts));
+                    WriteEntryToFile(fallbackPath, ts, entry);
+                    return fallbackPath;
+                }
             }
-            return fullPath;
+        }
+
+        private static void WriteEntryToFile(string path, DateTime ts, AuditHistoryEntry entry)
+        {
+            bool writeHeader = !File.Exists(path);
+            var sb = new StringBuilder();
+            if (writeHeader)
+            {
+                sb.AppendLine("Timestamp,ModuleCode,SourceFile,CustomerPo,OrderType,ErpOrderNo,LineCount,TotalQuantity,Confirmed,Note");
+            }
+            sb.AppendLine(string.Join(",", new string[]
+            {
+                EscapeCsv(ts.ToString("yyyy-MM-dd HH:mm:ss")),
+                EscapeCsv(entry.ModuleCode),
+                EscapeCsv(entry.SourceFile),
+                EscapeCsv(entry.CustomerPo),
+                EscapeCsv(entry.OrderType),
+                EscapeCsv(entry.ErpOrderNo),
+                entry.LineCount.ToString(CultureInfo.InvariantCulture),
+                entry.TotalQuantity.ToString(CultureInfo.InvariantCulture),
+                entry.Confirmed ? "YES" : "NO",
+                EscapeCsv(entry.Note)
+            }));
+
+            File.AppendAllText(path, sb.ToString(), new UTF8Encoding(true));
         }
 
         private static string EscapeCsv(string val)

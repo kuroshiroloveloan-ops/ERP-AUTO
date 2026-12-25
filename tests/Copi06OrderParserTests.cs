@@ -91,5 +91,21 @@ namespace VonmaxErp.Tests
             string clip = Copi06OrderParser.BuildColumnsLMClipboardText(lines, "2201");
             Assert.Contains("2201\t20261223009", clip, "Clipboard contains tab-separated Type and OrderNo");
         }
+
+        [Fact]
+        public void TryParseExcelDate_VietnameseTwoDigitYearHyphensAndCompactYyyyMmDd_NeverSwapsDayAndMonth()
+        {
+            DateTime d1;
+            Assert.True(Copi06OrderParser.TryParseExcelDate(null, "05/01/26", out d1), "Parses 05/01/26");
+            Assert.Equal("2026/01/05", d1.ToString("yyyy/MM/dd"), "05/01/26 must be Jan 5, not May 1");
+
+            DateTime d2;
+            Assert.True(Copi06OrderParser.TryParseExcelDate(null, "05-01-2026", out d2), "Parses 05-01-2026");
+            Assert.Equal("2026/01/05", d2.ToString("yyyy/MM/dd"), "05-01-2026 must be Jan 5, not May 1");
+
+            DateTime d3;
+            Assert.True(Copi06OrderParser.TryParseExcelDate(null, "20261223", out d3), "Parses compact 20261223");
+            Assert.Equal("2026/12/23", d3.ToString("yyyy/MM/dd"), "Compact 20261223");
+        }
     }
 }

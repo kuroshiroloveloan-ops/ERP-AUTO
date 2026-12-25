@@ -62,6 +62,15 @@ namespace VonmaxErp.Tests
                 Assert.Contains("ErpOrderNo", text, "CSV header");
                 Assert.Contains("20261223001", text, "ERP Order No");
                 Assert.Contains("\"FOSTER FSM, 2 lines\"", text, "Escaped comma field");
+
+                // Simulate WPS Office locking history_202612.csv with FileShare.Read
+                using (var wpsCsvLock = new FileStream(csvPath, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+                {
+                    entry.ErpOrderNo = "20261223002";
+                    string fallbackPath = AuditHistoryLogger.Append(tempDir, entry);
+                    Assert.True(File.Exists(fallbackPath), "Fallback CSV written when main CSV is locked by WPS");
+                    Assert.Contains("20261223002", File.ReadAllText(fallbackPath, System.Text.Encoding.UTF8), "Fallback CSV has order 20261223002");
+                }
             }
             finally
             {

@@ -14,6 +14,7 @@ namespace VonmaxErp.UI
         private readonly AppConfig _config;
         private readonly string _configPath;
         private readonly string _auditLogDir;
+        private readonly IList<IErpModule> _modules;
         private TabControl _tabControl;
         private TextBox _txtLog;
 
@@ -27,6 +28,7 @@ namespace VonmaxErp.UI
             _config = config ?? new AppConfig();
             _configPath = configPath;
             _auditLogDir = auditLogDir;
+            _modules = modules;
 
             Text = "Vonmax ERP Automator — Tự động nhập liệu Digiwin Workflow ERP iGP";
             Size = new Size(1080, 690);
@@ -35,8 +37,23 @@ namespace VonmaxErp.UI
             Font = new Font("Segoe UI", 9f);
             BackColor = Color.FromArgb(241, 245, 249);
 
+            FormClosing += OnMainFormClosing;
+
             BuildShell(modules);
             AppendLog("Sẵn sàng! Hướng dẫn nhanh: (1) Đăng nhập ERP & mở sẵn màn hình COPI06 ở chế độ xem (Browse) -> (2) Chọn file Excel đơn hàng -> (3) Bấm 'BẮT ĐẦU NHẬP VÀO COPI06'. Nhấn ESC hoặc F12 để dừng bất cứ lúc nào.");
+        }
+
+        private void OnMainFormClosing(object sender, FormClosingEventArgs e)
+        {
+            if (_modules == null) return;
+            foreach (IErpModule mod in _modules)
+            {
+                var copi06 = mod as VonmaxErp.Modules.Copi06.Copi06Module;
+                if (copi06 != null && copi06.ActiveView != null && copi06.ActiveView.IsAutomationRunning)
+                {
+                    copi06.ActiveView.RequestCancellation();
+                }
+            }
         }
 
         private void BuildShell(IList<IErpModule> modules)
@@ -127,6 +144,7 @@ namespace VonmaxErp.UI
             var lblLog = new Label
             {
                 Text = "Nhật ký thực thi & đối soát số liệu:",
+                UseMnemonic = false,
                 Dock = DockStyle.Top,
                 Height = 20,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),

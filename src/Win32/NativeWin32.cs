@@ -95,6 +95,7 @@ namespace VonmaxErp.Win32
 
         public const uint WM_GETTEXT = 0x000D;
         public const uint WM_SETTEXT = 0x000C;
+        public const uint WM_HOTKEY = 0x0312;
         public const uint EM_SETSEL = 0x00B1;
         public const uint EM_REPLACESEL = 0x00C2;
         public const uint BM_CLICK = 0x00F5;
@@ -199,5 +200,11 @@ namespace VonmaxErp.Win32
 
         [DllImport("user32.dll")]
         public static extern short GetAsyncKeyState(int vKey);
+
+        [DllImport("user32.dll")]
+        public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll")]
+        public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     }
 }

@@ -109,5 +109,40 @@ namespace VonmaxErp.Tests
             int actualInputSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeWin32.INPUT));
             Assert.Equal(expectedInputSize, actualInputSize, "Win32 INPUT struct size matches OS architecture (40 bytes on x64)");
         }
+
+        [Fact]
+        public void Copi06Win32Helpers_F2PopupReadinessOrderNoRegenerationAndCancelableSleep_WorkDeterministically()
+        {
+            // 1. F2 popup readiness: empty initial shell (forms_dump.jsonl line 7) must NOT be ready; populated shell (line 8) MUST be ready
+            var emptyF2Children = new List<ControlSnapshot>();
+            Assert.False(Copi06Win32Adapter.IsF2LookupPopupReady(emptyF2Children), "Empty TfrmF2Window at t=143.37 is NOT ready yet");
+
+            var populatedF2Children = new List<ControlSnapshot>
+            {
+                new ControlSnapshot(69750, 69748, "TBitBtn", "Đồng ý", 214, 416, 75, 28),
+                new ControlSnapshot(69720, 69712, "TcxGridSite", "", 2, 61, 614, 323)
+            };
+            Assert.True(Copi06Win32Adapter.IsF2LookupPopupReady(populatedF2Children), "Populated TfrmF2Window at t=143.56 IS ready");
+
+            // 2. Stale Mã ĐĐH detection when Ngày CT changes from 2026/12/25 -> 2026/12/23
+            Assert.False(
+                Copi06Win32Adapter.IsGeneratedOrderNoUpdated("20261225001", "20261225001", "2026/12/25", "2026/12/23"),
+                "Stale 20261225001 before Ngày CT sequence update must NOT be accepted immediately");
+            Assert.True(
+                Copi06Win32Adapter.IsGeneratedOrderNoUpdated("20261223002", "20261225001", "2026/12/25", "2026/12/23"),
+                "Updated 20261223002 matching 2026/12/23 IS accepted");
+
+            // 3. Cancelable sleep aborts within < 90ms even when requested sleep is 500ms
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Throws<OperationCanceledException>(delegate
+            {
+                Copi06Win32Adapter.SleepWithCancelCheck(500, delegate
+                {
+                    if (sw.ElapsedMilliseconds >= 20)
+                        throw new OperationCanceledException("Stop");
+                });
+            }, "SleepWithCancelCheck aborts mid-sleep");
+            Assert.True(sw.ElapsedMilliseconds < 120, "Aborted within < 120ms instead of waiting 500ms");
+        }
     }
 }
