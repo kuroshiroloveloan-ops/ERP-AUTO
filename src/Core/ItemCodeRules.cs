@@ -1,9 +1,43 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace VonmaxErp.Core
 {
+    public static class CustomerRuleModes
+    {
+        public const string KeepOriginal = "KeepOriginal";
+        public const string BeforeDelimiter = "BeforeDelimiter";
+        public const string AfterDelimiter = "AfterDelimiter";
+        public const string BetweenDelimiters = "BetweenDelimiters";
+        public const string SegmentByDelimiter = "SegmentByDelimiter";
+        public const string LongestDigits = "LongestDigits";
+        public const string AllDigits = "AllDigits";
+        public const string TrimChars = "TrimChars";
+        public const string Substring = "Substring";
+        public const string RegexExtract = "RegexExtract";
+
+        public static string GetDisplayTitle(string mode)
+        {
+            switch (mode ?? "")
+            {
+                case BeforeDelimiter: return "Lấy phần TRƯỚC ký tự phân cách (VD: trước '/')";
+                case AfterDelimiter: return "Lấy phần SAU ký tự phân cách (VD: sau '-')";
+                case BetweenDelimiters: return "Lấy phần ở GIỮA 2 ký tự (chữ + số)";
+                case SegmentByDelimiter: return "Tách theo dấu, lấy phần thứ K (1, 2, 3...)";
+                case LongestDigits: return "Chỉ lấy CỤM SỐ CHÍNH (VD: C12-769311 -> 769311)";
+                case AllDigits: return "Chỉ lấy TẤT CẢ chữ số 0-9 (bỏ hết chữ cái)";
+                case TrimChars: return "Cắt bỏ N ký tự đầu / M ký tự cuối";
+                case Substring: return "Lấy theo vị trí (từ ký tự X, lấy Y ký tự)";
+                case RegexExtract: return "Biểu thức nâng cao (Regex)";
+                default: return "Giữ nguyên mã gốc (chỉ thêm 4-)";
+            }
+        }
+    }
+
     public class SpecialItemMapping
     {
         public bool Enabled { get; set; }
@@ -26,9 +60,18 @@ namespace VonmaxErp.Core
     {
         public bool Enabled { get; set; }
         public string CustomerPattern { get; set; }
+        public string RuleMode { get; set; }
+        public string Delimiter1 { get; set; }
+        public string Delimiter2 { get; set; }
+        public int NumberParam1 { get; set; }
+        public int NumberParam2 { get; set; }
+        public string RegexPattern { get; set; }
+
+        // Post-processing / legacy compatible fields
         public string CutFromDelimiter { get; set; }
         public string ReplaceSource { get; set; }
         public string ReplaceTarget { get; set; }
+        public int TrimStartCount { get; set; }
         public int TrimEndCount { get; set; }
         public string Prefix { get; set; }
         public string Note { get; set; }
@@ -37,12 +80,107 @@ namespace VonmaxErp.Core
         {
             Enabled = true;
             CustomerPattern = "";
+            RuleMode = CustomerRuleModes.KeepOriginal;
+            Delimiter1 = "";
+            Delimiter2 = "";
+            NumberParam1 = 1;
+            NumberParam2 = 0;
+            RegexPattern = "";
             CutFromDelimiter = "";
             ReplaceSource = "";
             ReplaceTarget = "";
+            TrimStartCount = 0;
             TrimEndCount = 0;
             Prefix = "";
             Note = "";
+        }
+
+        public void NormalizeLegacyFields()
+        {
+            if (string.IsNullOrEmpty(RuleMode))
+            {
+                RuleMode = CustomerRuleModes.KeepOriginal;
+            }
+            if (RuleMode == CustomerRuleModes.KeepOriginal && !string.IsNullOrEmpty(CutFromDelimiter))
+            {
+                RuleMode = CustomerRuleModes.BeforeDelimiter;
+                if (string.IsNullOrEmpty(Delimiter1)) Delimiter1 = CutFromDelimiter;
+            }
+            if (RuleMode == CustomerRuleModes.BeforeDelimiter && string.IsNullOrEmpty(Delimiter1) && !string.IsNullOrEmpty(CutFromDelimiter))
+            {
+                Delimiter1 = CutFromDelimiter;
+            }
+        }
+
+        public CustomerItemRule Clone()
+        {
+            return new CustomerItemRule
+            {
+                Enabled = Enabled,
+                CustomerPattern = CustomerPattern ?? "",
+                RuleMode = RuleMode ?? CustomerRuleModes.KeepOriginal,
+                Delimiter1 = Delimiter1 ?? "",
+                Delimiter2 = Delimiter2 ?? "",
+                NumberParam1 = NumberParam1,
+                NumberParam2 = NumberParam2,
+                RegexPattern = RegexPattern ?? "",
+                CutFromDelimiter = CutFromDelimiter ?? "",
+                ReplaceSource = ReplaceSource ?? "",
+                ReplaceTarget = ReplaceTarget ?? "",
+                TrimStartCount = TrimStartCount,
+                TrimEndCount = TrimEndCount,
+                Prefix = Prefix ?? "",
+                Note = Note ?? ""
+            };
+        }
+
+        public string BuildSummaryDescription()
+        {
+            NormalizeLegacyFields();
+            string desc;
+            switch (RuleMode)
+            {
+                case CustomerRuleModes.BeforeDelimiter:
+                    desc = string.Format("Lấy phần TRƯỚC '{0}'", Delimiter1);
+                    break;
+                case CustomerRuleModes.AfterDelimiter:
+                    desc = string.Format("Lấy phần SAU '{0}'", Delimiter1);
+                    break;
+                case CustomerRuleModes.BetweenDelimiters:
+                    desc = string.Format("Lấy phần GIỮA '{0}' và '{1}'", Delimiter1, Delimiter2);
+                    break;
+                case CustomerRuleModes.SegmentByDelimiter:
+                    desc = string.Format("Tách theo '{0}', lấy phần thứ {1}", Delimiter1, Math.Max(1, NumberParam1));
+                    break;
+                case CustomerRuleModes.LongestDigits:
+                    desc = "Chỉ lấy CỤM SỐ CHÍNH (dãy số dài nhất)";
+                    break;
+                case CustomerRuleModes.AllDigits:
+                    desc = "Chỉ lấy TẤT CẢ chữ số (0-9)";
+                    break;
+                case CustomerRuleModes.TrimChars:
+                    desc = string.Format("Bỏ {0} ký tự đầu, bỏ {1} ký tự cuối", Math.Max(0, TrimStartCount), Math.Max(0, TrimEndCount));
+                    break;
+                case CustomerRuleModes.Substring:
+                    desc = string.Format("Từ vị trí {0}, lấy {1} ký tự", Math.Max(1, NumberParam1), Math.Max(1, NumberParam2));
+                    break;
+                case CustomerRuleModes.RegexExtract:
+                    desc = string.Format("Mẫu Regex: {0}", RegexPattern);
+                    break;
+                default:
+                    desc = "Giữ nguyên mã gốc";
+                    break;
+            }
+
+            if (!string.IsNullOrEmpty(ReplaceSource))
+            {
+                desc += string.Format(" + Thay '{0}'->'{1}'", ReplaceSource, ReplaceTarget ?? "");
+            }
+            if (RuleMode != CustomerRuleModes.TrimChars && (TrimStartCount > 0 || TrimEndCount > 0))
+            {
+                desc += string.Format(" + Cắt({0} đầu, {1} cuối)", Math.Max(0, TrimStartCount), Math.Max(0, TrimEndCount));
+            }
+            return desc;
         }
     }
 
@@ -68,14 +206,38 @@ namespace VonmaxErp.Core
                 {
                     Enabled = true,
                     CustomerPattern = "PIONEER",
+                    RuleMode = CustomerRuleModes.BeforeDelimiter,
+                    Delimiter1 = "/",
                     CutFromDelimiter = "/",
-                    ReplaceSource = "",
-                    ReplaceTarget = "",
-                    TrimEndCount = 0,
-                    Prefix = "",
-                    Note = "Mặc định Pioneer (TPV/TRD): Cắt sạch từ dấu / trở đi + tiền tố 4-"
+                    Note = "Pioneer (TPV/TRD): Cắt sạch từ dấu / trở đi (VD: TYF7482-A/VI -> 4-TYF7482-A)"
+                },
+                new CustomerItemRule
+                {
+                    Enabled = true,
+                    CustomerPattern = "ESTEC, EVS, EVP, EIP",
+                    RuleMode = CustomerRuleModes.LongestDigits,
+                    Note = "ESTEC (EVS/EVP/EIP): Chỉ lấy cụm số chính (VD: C12-769311 -> 4-769311)"
                 }
             };
+        }
+
+        public static bool CustomerMatchesPattern(string customerName, string patternList)
+        {
+            string cust = (customerName ?? "").Trim();
+            string pat = (patternList ?? "").Trim();
+            if (string.IsNullOrEmpty(cust) || string.IsNullOrEmpty(pat)) return false;
+
+            string[] tokens = pat.Split(new char[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string rawTok in tokens)
+            {
+                string tok = rawTok.Trim();
+                if (tok.Length == 0) continue;
+                if (tok == "*" || cust.IndexOf(tok, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         public static ItemCodeTransformResult Transform(string rawItemCode, string customerName, AppConfig config)
@@ -103,7 +265,6 @@ namespace VonmaxErp.Core
                     string spTarget = (sp.TargetErpCode ?? "").Trim();
                     if (string.IsNullOrEmpty(spRaw) || string.IsNullOrEmpty(spTarget)) continue;
 
-                    // Match either raw as-is or raw without leading 4-
                     if (!CodeEqualsIgnorePrefix(raw, spRaw, globalPrefix)) continue;
 
                     string pat = (sp.CustomerPattern ?? "").Trim();
@@ -111,7 +272,7 @@ namespace VonmaxErp.Core
                     {
                         if (globalMatch == null) globalMatch = sp;
                     }
-                    else if (!string.IsNullOrEmpty(cust) && cust.IndexOf(pat, StringComparison.OrdinalIgnoreCase) >= 0)
+                    else if (CustomerMatchesPattern(cust, pat))
                     {
                         custSpecific = sp;
                         break;
@@ -136,55 +297,53 @@ namespace VonmaxErp.Core
                 foreach (CustomerItemRule rule in config.CustomerRules)
                 {
                     if (rule == null || !rule.Enabled) continue;
-                    string pat = (rule.CustomerPattern ?? "").Trim();
-                    if (string.IsNullOrEmpty(pat)) continue;
+                    if (!CustomerMatchesPattern(cust, rule.CustomerPattern)) continue;
 
-                    if (cust.IndexOf(pat, StringComparison.OrdinalIgnoreCase) >= 0)
+                    rule.NormalizeLegacyFields();
+                    string effectivePrefix = !string.IsNullOrEmpty((rule.Prefix ?? "").Trim())
+                        ? rule.Prefix.Trim()
+                        : globalPrefix;
+
+                    string baseRaw = StripLeadingPrefix(raw, effectivePrefix);
+                    if (!string.IsNullOrEmpty(globalPrefix))
                     {
-                        string effectivePrefix = !string.IsNullOrEmpty((rule.Prefix ?? "").Trim())
-                            ? rule.Prefix.Trim()
-                            : globalPrefix;
+                        baseRaw = StripLeadingPrefix(baseRaw, globalPrefix);
+                    }
 
-                        string working = StripLeadingPrefix(raw, effectivePrefix);
-                        if (!string.IsNullOrEmpty(globalPrefix))
+                    string working = ApplyPrimaryRuleMode(baseRaw, rule);
+
+                    // Optional extra Replace & Trim modifiers
+                    if (!string.IsNullOrEmpty(rule.ReplaceSource))
+                    {
+                        working = ReplaceIgnoreCase(working, rule.ReplaceSource, rule.ReplaceTarget ?? "");
+                    }
+
+                    if (rule.RuleMode != CustomerRuleModes.TrimChars)
+                    {
+                        if (rule.TrimStartCount > 0 && working.Length > rule.TrimStartCount)
                         {
-                            working = StripLeadingPrefix(working, globalPrefix);
+                            working = working.Substring(rule.TrimStartCount).Trim();
                         }
-
-                        if (!string.IsNullOrEmpty(rule.CutFromDelimiter))
-                        {
-                            int cutIdx = working.IndexOf(rule.CutFromDelimiter, StringComparison.OrdinalIgnoreCase);
-                            if (cutIdx > 0)
-                            {
-                                working = working.Substring(0, cutIdx).Trim();
-                            }
-                        }
-
-                        if (!string.IsNullOrEmpty(rule.ReplaceSource))
-                        {
-                            working = ReplaceIgnoreCase(working, rule.ReplaceSource, rule.ReplaceTarget ?? "");
-                        }
-
                         if (rule.TrimEndCount > 0 && working.Length > rule.TrimEndCount)
                         {
                             working = working.Substring(0, working.Length - rule.TrimEndCount).Trim();
                         }
-
-                        if (string.IsNullOrEmpty(working))
-                        {
-                            working = StripLeadingPrefix(raw, effectivePrefix);
-                        }
-
-                        string finalCode = EnsurePrefix(working, effectivePrefix);
-                        string note = !string.Equals(EnsurePrefix(raw, globalPrefix), finalCode, StringComparison.OrdinalIgnoreCase)
-                            ? string.Format("Quy tắc KH [{0}]", pat)
-                            : "";
-                        return new ItemCodeTransformResult
-                        {
-                            ErpItemCode = finalCode,
-                            AppliedRuleNote = note
-                        };
                     }
+
+                    if (string.IsNullOrEmpty(working))
+                    {
+                        working = baseRaw;
+                    }
+
+                    string finalCode = EnsurePrefix(working, effectivePrefix);
+                    string note = !string.Equals(EnsurePrefix(raw, globalPrefix), finalCode, StringComparison.OrdinalIgnoreCase)
+                        ? string.Format("Quy tắc KH [{0}]", (rule.CustomerPattern ?? "").Trim())
+                        : "";
+                    return new ItemCodeTransformResult
+                    {
+                        ErpItemCode = finalCode,
+                        AppliedRuleNote = note
+                    };
                 }
             }
 
@@ -194,6 +353,149 @@ namespace VonmaxErp.Core
                 ErpItemCode = EnsurePrefix(raw, globalPrefix),
                 AppliedRuleNote = ""
             };
+        }
+
+        private static string ApplyPrimaryRuleMode(string input, CustomerItemRule rule)
+        {
+            if (string.IsNullOrEmpty(input)) return "";
+            string d1 = !string.IsNullOrEmpty(rule.Delimiter1) ? rule.Delimiter1 : (rule.CutFromDelimiter ?? "");
+            string d2 = rule.Delimiter2 ?? "";
+
+            switch (rule.RuleMode ?? CustomerRuleModes.KeepOriginal)
+            {
+                case CustomerRuleModes.BeforeDelimiter:
+                {
+                    if (!string.IsNullOrEmpty(d1))
+                    {
+                        int idx = input.IndexOf(d1, StringComparison.OrdinalIgnoreCase);
+                        if (idx > 0) return input.Substring(0, idx).Trim();
+                    }
+                    return input;
+                }
+
+                case CustomerRuleModes.AfterDelimiter:
+                {
+                    if (!string.IsNullOrEmpty(d1))
+                    {
+                        int idx = input.IndexOf(d1, StringComparison.OrdinalIgnoreCase);
+                        if (idx >= 0 && idx + d1.Length < input.Length)
+                        {
+                            return input.Substring(idx + d1.Length).Trim();
+                        }
+                    }
+                    return input;
+                }
+
+                case CustomerRuleModes.BetweenDelimiters:
+                {
+                    string sub = input;
+                    if (!string.IsNullOrEmpty(d1))
+                    {
+                        int idx1 = sub.IndexOf(d1, StringComparison.OrdinalIgnoreCase);
+                        if (idx1 >= 0 && idx1 + d1.Length < sub.Length)
+                        {
+                            sub = sub.Substring(idx1 + d1.Length);
+                        }
+                    }
+                    if (!string.IsNullOrEmpty(d2))
+                    {
+                        int idx2 = sub.IndexOf(d2, StringComparison.OrdinalIgnoreCase);
+                        if (idx2 > 0)
+                        {
+                            sub = sub.Substring(0, idx2);
+                        }
+                    }
+                    return sub.Trim();
+                }
+
+                case CustomerRuleModes.SegmentByDelimiter:
+                {
+                    if (!string.IsNullOrEmpty(d1))
+                    {
+                        string[] parts = input.Split(new string[] { d1 }, StringSplitOptions.None);
+                        int targetIdx = Math.Max(1, rule.NumberParam1) - 1;
+                        if (targetIdx >= 0 && targetIdx < parts.Length)
+                        {
+                            string candidate = parts[targetIdx].Trim();
+                            if (!string.IsNullOrEmpty(candidate)) return candidate;
+                        }
+                    }
+                    return input;
+                }
+
+                case CustomerRuleModes.LongestDigits:
+                {
+                    MatchCollection matches = Regex.Matches(input, @"\d+");
+                    string longest = "";
+                    foreach (Match m in matches)
+                    {
+                        // If tie in length, prefer the later numeric block (e.g. prefix C123-456 -> 456)
+                        if (m.Value.Length >= longest.Length && m.Value.Length > 0)
+                        {
+                            longest = m.Value;
+                        }
+                    }
+                    return !string.IsNullOrEmpty(longest) ? longest : input;
+                }
+
+                case CustomerRuleModes.AllDigits:
+                {
+                    var sb = new StringBuilder();
+                    for (int i = 0; i < input.Length; i++)
+                    {
+                        if (char.IsDigit(input[i])) sb.Append(input[i]);
+                    }
+                    return sb.Length > 0 ? sb.ToString() : input;
+                }
+
+                case CustomerRuleModes.TrimChars:
+                {
+                    string s = input;
+                    int dropStart = Math.Max(0, rule.TrimStartCount);
+                    int dropEnd = Math.Max(0, rule.TrimEndCount);
+                    if (dropStart + dropEnd < s.Length)
+                    {
+                        return s.Substring(dropStart, s.Length - dropStart - dropEnd).Trim();
+                    }
+                    return s;
+                }
+
+                case CustomerRuleModes.Substring:
+                {
+                    int startIdx = Math.Max(1, rule.NumberParam1) - 1;
+                    int len = rule.NumberParam2;
+                    if (startIdx < input.Length)
+                    {
+                        if (len <= 0 || startIdx + len >= input.Length)
+                            return input.Substring(startIdx).Trim();
+                        return input.Substring(startIdx, len).Trim();
+                    }
+                    return input;
+                }
+
+                case CustomerRuleModes.RegexExtract:
+                {
+                    if (!string.IsNullOrEmpty(rule.RegexPattern))
+                    {
+                        try
+                        {
+                            Match m = Regex.Match(input, rule.RegexPattern, RegexOptions.IgnoreCase);
+                            if (m.Success)
+                            {
+                                string val = (m.Groups.Count > 1 && m.Groups[1].Success)
+                                    ? m.Groups[1].Value
+                                    : m.Value;
+                                if (!string.IsNullOrEmpty(val)) return val.Trim();
+                            }
+                        }
+                        catch { }
+                    }
+                    return input;
+                }
+
+                default:
+                    return input;
+            }
         }
 
         public static void UpsertSpecialItem(AppConfig config, string customerPattern, string rawItemCode, string targetErpCode, string note)
@@ -264,7 +566,7 @@ namespace VonmaxErp.Core
             int idx = input.IndexOf(search, StringComparison.OrdinalIgnoreCase);
             if (idx < 0) return input;
 
-            var sb = new System.Text.StringBuilder();
+            var sb = new StringBuilder();
             int pos = 0;
             while (idx >= 0)
             {

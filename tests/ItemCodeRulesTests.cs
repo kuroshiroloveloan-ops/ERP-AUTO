@@ -27,9 +27,9 @@ namespace VonmaxErp.Tests
             ItemCodeTransformResult r4 = ItemCodeRuleEngine.Transform("4-JKYL7004-A/VI", "PIONEER TPV", cfg);
             Assert.Equal("4-JKYL7004-A", r4.ErpItemCode, "Already prefixed 4-JKYL7004-A/VI -> 4-JKYL7004-A without double 4-");
 
-            // Non-Pioneer customer keeps slashes if any, still gets 4-
-            ItemCodeTransformResult r5 = ItemCodeRuleEngine.Transform("C02-720731", "ESTEC EVP", cfg);
-            Assert.Equal("4-C02-720731", r5.ErpItemCode, "ESTEC EVP gets 4-C02-720731");
+            // Customer without special truncation rule keeps full alphanumeric code + 4-
+            ItemCodeTransformResult r5 = ItemCodeRuleEngine.Transform("10202A0589", "INNOVATIVE", cfg);
+            Assert.Equal("4-10202A0589", r5.ErpItemCode, "INNOVATIVE gets 4-10202A0589");
         }
 
         [Fact]
@@ -100,7 +100,89 @@ namespace VonmaxErp.Tests
 
             Assert.Equal("4-TYF5047-A", lines[0].ErpItemCode, "Row 5 TYF5047-A/VI -> 4-TYF5047-A");
             Assert.Equal("4-TYF5060-A", lines[6].ErpItemCode, "Row 11 TYF5060-A/VI-02 -> 4-TYF5060-A");
-            Assert.Equal("4-C02-720731", lines[27].ErpItemCode, "Row 32 ESTEC EVP C02-720731 -> 4-C02-720731");
+            Assert.Equal("4-720731", lines[27].ErpItemCode, "Row 32 ESTEC EVP C02-720731 -> 4-720731 via built-in ESTEC/EVP/EVS rule");
+        }
+
+        [Fact]
+        public void FlexibleRuleModes_HandleEstecMainNumberAlphanumericSegmentsTrimSubstringAndRegex()
+        {
+            var cfg = new AppConfig();
+
+            // 1. Built-in ESTEC / EVS / EVP rule: C12-769311 -> 4-769311 (NOT 4-12769311!) and C02-759058-LS -> 4-759058
+            Assert.Equal("4-769311", ItemCodeRuleEngine.Transform("C12-769311", "ESTEC EVP", cfg).ErpItemCode, "ESTEC EVP C12-769311 -> 4-769311");
+            Assert.Equal("4-759058", ItemCodeRuleEngine.Transform("C02-759058-LS", "ESTEC EVS", cfg).ErpItemCode, "ESTEC EVS C02-759058-LS -> 4-759058");
+            Assert.Equal("4-759058", ItemCodeRuleEngine.Transform("C02-759058-LS", "ESTECEVS", cfg).ErpItemCode, "Comma keyword EVS matches ESTECEVS");
+
+            // 2. New CustomerItemRule defaults to KeepOriginal (NOT '/'!)
+            var blankRule = new CustomerItemRule { CustomerPattern = "NEW_CUST" };
+            Assert.Equal(CustomerRuleModes.KeepOriginal, blankRule.RuleMode, "New rule defaults to KeepOriginal");
+            Assert.Equal("", blankRule.CutFromDelimiter, "New rule does NOT pre-fill '/'");
+
+            // 3. AfterDelimiter: PB-R1696B12 -> 4-R1696B12 (alphanumeric part after '-')
+            cfg.CustomerRules.Add(new CustomerItemRule
+            {
+                CustomerPattern = "Elematec",
+                RuleMode = CustomerRuleModes.AfterDelimiter,
+                Delimiter1 = "-"
+            });
+            Assert.Equal("4-R1696B12", ItemCodeRuleEngine.Transform("PB-R1696B12", "Elematec(Thailand)", cfg).ErpItemCode, "AfterDelimiter '-'");
+
+            // 4. BetweenDelimiters: PA-R1411L12-V -> 4-R1411L12
+            cfg.CustomerRules.Add(new CustomerItemRule
+            {
+                CustomerPattern = "PASAP",
+                RuleMode = CustomerRuleModes.BetweenDelimiters,
+                Delimiter1 = "-",
+                Delimiter2 = "-"
+            });
+            Assert.Equal("4-R1411L12", ItemCodeRuleEngine.Transform("PA-R1411L12-V", "PASAP", cfg).ErpItemCode, "BetweenDelimiters '-' and '-'");
+
+            // 5. AllDigits: AB-120-45C -> 4-12045
+            cfg.CustomerRules.Add(new CustomerItemRule
+            {
+                CustomerPattern = "DIGIT_ALL_CUST",
+                RuleMode = CustomerRuleModes.AllDigits
+            });
+            Assert.Equal("4-12045", ItemCodeRuleEngine.Transform("AB-120-45C", "DIGIT_ALL_CUST", cfg).ErpItemCode, "AllDigits");
+
+            // 6. SegmentByDelimiter (1-based index): A-B123-C -> part 2 -> 4-B123
+            cfg.CustomerRules.Add(new CustomerItemRule
+            {
+                CustomerPattern = "SEG_CUST",
+                RuleMode = CustomerRuleModes.SegmentByDelimiter,
+                Delimiter1 = "-",
+                NumberParam1 = 2
+            });
+            Assert.Equal("4-B123", ItemCodeRuleEngine.Transform("A-B123-C", "SEG_CUST", cfg).ErpItemCode, "Segment 2 by '-'");
+
+            // 7. TrimChars (drop 0 start, 1 end): 1607001201A -> 4-1607001201
+            cfg.CustomerRules.Add(new CustomerItemRule
+            {
+                CustomerPattern = "TRIM_CUST",
+                RuleMode = CustomerRuleModes.TrimChars,
+                TrimStartCount = 0,
+                TrimEndCount = 1
+            });
+            Assert.Equal("4-1607001201", ItemCodeRuleEngine.Transform("1607001201A", "TRIM_CUST", cfg).ErpItemCode, "Trim 1 trailing char");
+
+            // 8. Substring (1-based start=4, length=8): PA-R1411L12-V -> 4-R1411L12
+            cfg.CustomerRules.Add(new CustomerItemRule
+            {
+                CustomerPattern = "SUB_CUST",
+                RuleMode = CustomerRuleModes.Substring,
+                NumberParam1 = 4,
+                NumberParam2 = 8
+            });
+            Assert.Equal("4-R1411L12", ItemCodeRuleEngine.Transform("PA-R1411L12-V", "SUB_CUST", cfg).ErpItemCode, "1-based Substring(4, 8)");
+
+            // 9. RegexExtract: extract letter+digits pattern
+            cfg.CustomerRules.Add(new CustomerItemRule
+            {
+                CustomerPattern = "REGEX_CUST",
+                RuleMode = CustomerRuleModes.RegexExtract,
+                RegexPattern = @"[A-Z]+\d+[A-Z]+\d+"
+            });
+            Assert.Equal("4-R19373A12", ItemCodeRuleEngine.Transform("XX-R19373A12/VN", "REGEX_CUST", cfg).ErpItemCode, "RegexExtract");
         }
     }
 }

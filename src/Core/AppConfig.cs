@@ -17,6 +17,7 @@ namespace VonmaxErp.Core
         public string DefaultOrdersFolder { get; set; }
         public string LastOpenedExcelPath { get; set; }
         public bool RulesInitialized { get; set; }
+        public int RuleSchemaVersion { get; set; }
         public List<CustomerItemRule> CustomerRules { get; set; }
         public List<SpecialItemMapping> SpecialItems { get; set; }
         public Dictionary<string, string> ModuleSettings { get; set; }
@@ -32,6 +33,7 @@ namespace VonmaxErp.Core
             DefaultOrdersFolder = @"\\VONMAX-TERMINALB\業務部(Kinh doanh)\ĐƠN KHÁCH HÀNG\2026";
             LastOpenedExcelPath = "";
             RulesInitialized = true;
+            RuleSchemaVersion = 2;
             CustomerRules = ItemCodeRuleEngine.CreateDefaultCustomerRules();
             SpecialItems = new List<SpecialItemMapping>();
             ModuleSettings = new Dictionary<string, string>();
@@ -53,6 +55,8 @@ namespace VonmaxErp.Core
             try
             {
                 string json = File.ReadAllText(path, Encoding.UTF8);
+                bool hadSchemaV2InFile = json.IndexOf("\"RuleSchemaVersion\":2", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                         json.IndexOf("\"RuleSchemaVersion\": 2", StringComparison.OrdinalIgnoreCase) >= 0;
                 var ser = new JavaScriptSerializer();
                 AppConfig cfg = ser.Deserialize<AppConfig>(json);
                 if (cfg == null) return new AppConfig();
@@ -62,6 +66,35 @@ namespace VonmaxErp.Core
                 if (string.IsNullOrEmpty(cfg.TargetUnit)) cfg.TargetUnit = "PCS";
                 if (string.IsNullOrEmpty(cfg.SpeedProfile)) cfg.SpeedProfile = "Chuẩn";
                 if (cfg.CustomerRules == null) cfg.CustomerRules = ItemCodeRuleEngine.CreateDefaultCustomerRules();
+                foreach (CustomerItemRule r in cfg.CustomerRules)
+                {
+                    if (r != null) r.NormalizeLegacyFields();
+                }
+
+                // Upgrade v1 config.json to also seed built-in ESTEC/EVS/EVP rule if missing
+                if (!hadSchemaV2InFile)
+                {
+                    bool hasEstec = false;
+                    foreach (CustomerItemRule r in cfg.CustomerRules)
+                    {
+                        if (r != null && (r.CustomerPattern ?? "").IndexOf("EVS", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            hasEstec = true;
+                            break;
+                        }
+                    }
+                    if (!hasEstec)
+                    {
+                        cfg.CustomerRules.Add(new CustomerItemRule
+                        {
+                            Enabled = true,
+                            CustomerPattern = "ESTEC, EVS, EVP, EIP",
+                            RuleMode = CustomerRuleModes.LongestDigits,
+                            Note = "ESTEC (EVS/EVP/EIP): Chỉ lấy cụm số chính (VD: C12-769311 -> 4-769311)"
+                        });
+                    }
+                }
+                cfg.RuleSchemaVersion = 2;
                 if (cfg.SpecialItems == null) cfg.SpecialItems = new List<SpecialItemMapping>();
                 cfg.RulesInitialized = true;
                 if (cfg.ModuleSettings == null) cfg.ModuleSettings = new Dictionary<string, string>();
