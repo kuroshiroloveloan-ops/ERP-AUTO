@@ -36,6 +36,7 @@ namespace VonmaxErp.UI
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9f);
             BackColor = Color.FromArgb(241, 245, 249);
+            AppIconHelper.Apply(this);
 
             FormClosing += OnMainFormClosing;
 

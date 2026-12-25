@@ -86,6 +86,7 @@ namespace VonmaxErp.UI
             StartPosition = FormStartPosition.CenterParent;
             Font = new Font("Segoe UI", 9f);
             BackColor = Color.FromArgb(248, 250, 252);
+            AppIconHelper.Apply(this);
 
             BuildLayout();
             RefreshCustomerRulesGrid(0);

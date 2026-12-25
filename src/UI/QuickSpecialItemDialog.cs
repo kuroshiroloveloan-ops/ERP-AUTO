@@ -28,6 +28,7 @@ namespace VonmaxErp.UI
             StartPosition = FormStartPosition.CenterParent;
             Font = new Font("Segoe UI", 9f);
             BackColor = Color.White;
+            AppIconHelper.Apply(this);
 
             BuildUi(initialRawCode, initialCustomer, suggestedErpCode);
             UpdateLivePreview();

@@ -52,6 +52,10 @@ namespace VonmaxErp.Tests
                     ItemCodeRuleEngine.UpsertSpecialItem(cfg, "FOSTER FSM", "608642", "608642-SPEC", "Test special code");
                     view.ReapplyRulesAndRefreshGrid();
                     Assert.Equal("4-608642-SPEC", view.GetDisplayedErpItemCode(0), "Grid row 0 updated live to 4-608642-SPEC");
+
+                    System.Drawing.Icon customIcon = AppIconHelper.GetAppIcon();
+                    Assert.True(customIcon != null && customIcon.Width > 0, "Embedded custom app icon loaded cleanly by GDI+");
+                    Assert.True(AppIconHelper.HasCustomIconApplied(form), "MainForm uses custom Vonmax icon");
                 }
             }
             finally

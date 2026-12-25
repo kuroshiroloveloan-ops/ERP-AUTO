@@ -22,13 +22,21 @@ $refs = @(
 )
 
 $srcFiles = @(Get-ChildItem (Join-Path $root "src") -Recurse -Filter "*.cs" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+$icoFile  = Join-Path $root "assets\app.ico"
+$iconArgs = @()
+if (Test-Path $icoFile) {
+    $iconArgs = @(
+        "/win32icon:$icoFile",
+        "/resource:$icoFile,VonmaxErp.app.ico"
+    )
+}
 
 if ($Test) {
     $srcNoMain = @($srcFiles | Where-Object { $_ -notmatch '\\Program\.cs$' })
     $testFiles = @(Get-ChildItem (Join-Path $root "tests") -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName })
     $allTestSrc = $srcNoMain + $testFiles
     $testExe = Join-Path $bin "VonmaxErpTests.exe"
-    & $csc /nologo /utf8output /target:exe "/out:$testExe" @refs @allTestSrc
+    & $csc /nologo /utf8output /target:exe "/out:$testExe" @refs @iconArgs @allTestSrc
     if ($LASTEXITCODE -ne 0) {
         throw "Test compilation failed with exit code $LASTEXITCODE"
     }
@@ -40,7 +48,7 @@ if ($Test) {
 
 if ($BuildApp -and -not $Test) {
     $appExe = Join-Path $bin "VonmaxErpAutomator.exe"
-    & $csc /nologo /utf8output /target:winexe "/out:$appExe" @refs @srcFiles
+    & $csc /nologo /utf8output /target:winexe "/out:$appExe" @refs @iconArgs @srcFiles
     if ($LASTEXITCODE -ne 0) {
         throw "App compilation failed with exit code $LASTEXITCODE"
     }

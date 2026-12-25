@@ -1,11 +1,17 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 
 namespace VonmaxErp.UI
 {
     public static class DesktopShortcutHelper
     {
+        [DllImport("shell32.dll")]
+        private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+        private const int SHCNE_ASSOCCHANGED = 0x08000000;
+        private const uint SHCNF_IDLIST = 0x0000;
         public static string CreateDesktopShortcut(string targetExePath, string shortcutName, string description)
         {
             if (string.IsNullOrEmpty(targetExePath) || !File.Exists(targetExePath))
@@ -36,6 +42,14 @@ namespace VonmaxErp.UI
             scType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { description ?? "" });
             scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { targetExePath + ",0" });
             scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+
+            try
+            {
+                SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch
+            {
+            }
 
             return lnkPath;
         }
