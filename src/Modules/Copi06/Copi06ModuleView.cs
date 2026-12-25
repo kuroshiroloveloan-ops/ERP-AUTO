@@ -152,20 +152,20 @@ namespace VonmaxErp.Modules.Copi06
             };
             var cfgBar = _cfgBar;
 
-            _txtOrderType = new TextBox { Width = 48 };
-            _txtCustomerCode = new TextBox { Width = 58 };
-            _txtItemPrefix = new TextBox { Width = 36 };
-            _txtUnit = new TextBox { Width = 46 };
-            _cmbSpeed = new ComboBox { Width = 78, DropDownStyle = ComboBoxStyle.DropDownList };
+            _txtOrderType = new TextBox { Width = 42 };
+            _txtCustomerCode = new TextBox { Width = 48 };
+            _txtItemPrefix = new TextBox { Width = 32 };
+            _txtUnit = new TextBox { Width = 40 };
+            _cmbSpeed = new ComboBox { Width = 68, DropDownStyle = ComboBoxStyle.DropDownList };
             _cmbSpeed.Items.AddRange(new object[] { "Chậm", "Chuẩn", "Nhanh" });
 
             _chkAutoConfirm = new CheckBox
             {
-                Text = "Tự động Xác nhận",
+                Text = "Tự Xác nhận",
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(180, 83, 9),
-                Margin = new Padding(8, 4, 4, 0)
+                Margin = new Padding(4, 4, 2, 0)
             };
 
             EventHandler saveCfgHandler = delegate { SaveControlsIntoConfig(); };
@@ -180,17 +180,17 @@ namespace VonmaxErp.Modules.Copi06
             _cmbSpeed.SelectedIndexChanged += saveCfgHandler;
             _chkAutoConfirm.CheckedChanged += saveCfgHandler;
 
-            var btnRules = CreateButton("Quy tắc KH & Mã đặc biệt", Point.Empty, new Size(172, 26), Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14));
+            var btnRules = CreateButton("Quy tắc KH & Mã ĐB", Point.Empty, new Size(146, 26), Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14));
             btnRules.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
-            btnRules.Margin = new Padding(6, 0, 0, 0);
+            btnRules.Margin = new Padding(4, 0, 0, 0);
             btnRules.Click += delegate { OpenItemRulesManager(); };
 
-            var btnAddSpecial = CreateButton("+ Mã đặc biệt", Point.Empty, new Size(102, 26), Color.FromArgb(220, 252, 231), Color.FromArgb(22, 101, 52));
+            var btnAddSpecial = CreateButton("+ Mã đặc biệt", Point.Empty, new Size(98, 26), Color.FromArgb(220, 252, 231), Color.FromArgb(22, 101, 52));
             btnAddSpecial.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
             btnAddSpecial.Margin = new Padding(4, 0, 0, 0);
             btnAddSpecial.Click += delegate { OpenQuickSpecialItemForSelectedOrBlank(); };
 
-            var btnProbeErp = CreateButton("Kiểm tra COPI06", Point.Empty, new Size(118, 26), Color.FromArgb(238, 242, 255), Color.FromArgb(67, 56, 202));
+            var btnProbeErp = CreateButton("Kiểm tra COPI06", Point.Empty, new Size(116, 26), Color.FromArgb(238, 242, 255), Color.FromArgb(67, 56, 202));
             btnProbeErp.Margin = new Padding(4, 0, 0, 0);
             btnProbeErp.Click += delegate { RunProbeCopi06(); };
 
@@ -939,8 +939,9 @@ namespace VonmaxErp.Modules.Copi06
             {
                 Text = text,
                 AutoSize = true,
-                Margin = new Padding(6, 5, 2, 0),
-                ForeColor = Color.FromArgb(51, 65, 85)
+                Margin = new Padding(3, 5, 1, 0),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                UseMnemonic = false
             };
         }
 
@@ -954,7 +955,8 @@ namespace VonmaxErp.Modules.Copi06
                 BackColor = backColor,
                 ForeColor = foreColor,
                 FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                UseMnemonic = false
             };
             btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
             return btn;

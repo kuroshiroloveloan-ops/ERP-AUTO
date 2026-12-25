@@ -89,20 +89,20 @@ namespace VonmaxErp.UI
                 AutoSize = true
             };
 
-            var lblCust = new Label { Text = "Khách hàng:", Font = new Font("Segoe UI", 9f), Location = new Point(122, 16), AutoSize = true };
-            _txtTestCustomer = new TextBox { Location = new Point(198, 13), Width = 140, Font = new Font("Segoe UI", 9f), Text = "PIONEER TPV" };
+            var lblCust = new Label { Text = "Khách hàng:", Font = new Font("Segoe UI", 9f), Location = new Point(120, 16), AutoSize = true };
+            _txtTestCustomer = new TextBox { Location = new Point(195, 13), Width = 120, Font = new Font("Segoe UI", 9f), Text = "PIONEER TPV" };
             _txtTestCustomer.TextChanged += delegate { RefreshSandboxPreview(); };
 
-            var lblRaw = new Label { Text = "Mã Liệu Excel:", Font = new Font("Segoe UI", 9f), Location = new Point(350, 16), AutoSize = true };
-            _txtTestRawCode = new TextBox { Location = new Point(440, 13), Width = 155, Font = new Font("Segoe UI", 9f), Text = "TYF7482-A/VI" };
+            var lblRaw = new Label { Text = "Mã Liệu Excel:", Font = new Font("Segoe UI", 9f), Location = new Point(325, 16), AutoSize = true };
+            _txtTestRawCode = new TextBox { Location = new Point(413, 13), Width = 135, Font = new Font("Segoe UI", 9f), Text = "TYF7482-A/VI" };
             _txtTestRawCode.TextChanged += delegate { RefreshSandboxPreview(); };
 
             _lblTestOutput = new Label
             {
-                Location = new Point(608, 10),
-                Size = new Size(270, 34),
+                Location = new Point(558, 10),
+                Size = new Size(320, 34),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                Font = new Font("Segoe UI", 9.75f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(21, 128, 61),
                 TextAlign = ContentAlignment.MiddleLeft,
                 UseMnemonic = false
@@ -124,6 +124,7 @@ namespace VonmaxErp.UI
             var btnSave = new Button
             {
                 Text = "Lưu & Áp dụng ngay",
+                UseMnemonic = false,
                 Size = new Size(165, 32),
                 Location = new Point(628, 6),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
