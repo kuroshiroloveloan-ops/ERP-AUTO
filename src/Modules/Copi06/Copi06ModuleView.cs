@@ -566,8 +566,24 @@ namespace VonmaxErp.Modules.Copi06
             List<Copi06OrderBatch> batches = Copi06OrderParser.BuildBatches(_lines, _config);
             int lineCount = batches.Sum(b => b.Lines.Count);
             decimal totalQty = batches.Sum(b => b.TotalQuantityPcs);
-            _lblSummary.Text = string.Format("Đang chọn: {0} đơn ERP ({1} dòng) — Tổng SL: {2:N0} pcs",
-                batches.Count, lineCount, totalQty);
+            List<string> custTurns = batches
+                .Select(b => string.IsNullOrEmpty(b.CustomerName) ? "KH" : b.CustomerName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (custTurns.Count <= 1)
+            {
+                _lblSummary.Text = string.Format("Đang chọn: {0} đơn ERP ({1} dòng) — Tổng SL: {2:N0} pcs",
+                    batches.Count, lineCount, totalQty);
+            }
+            else
+            {
+                string turnPreview = custTurns.Count <= 3
+                    ? string.Join(" -> ", custTurns.ToArray())
+                    : string.Format("{0} -> {1} (+{2} KH)", custTurns[0], custTurns[1], custTurns.Count - 2);
+                _lblSummary.Text = string.Format("{0} KH ({1}) | {2} đơn ({3:N0} pcs)",
+                    custTurns.Count, turnPreview, batches.Count, totalQty);
+            }
         }
 
         private void SelectLines(string mode)
@@ -751,6 +767,8 @@ namespace VonmaxErp.Modules.Copi06
             _progressBar.Value = 0;
 
             string srcFile = _txtFilePath.Text.Trim();
+            string targetSheet = _cmbSheet.SelectedItem != null ? _cmbSheet.SelectedItem.ToString() : null;
+            List<Copi06OrderLine> allLinesSnapshot = _lines;
             AppConfig runCfg = AppConfig.Load(_configPath);
 
             var worker = new Thread(delegate()
@@ -772,7 +790,9 @@ namespace VonmaxErp.Modules.Copi06
                                 _progressBar.Maximum = Math.Max(1, total);
                                 _progressBar.Value = Math.Min(done, _progressBar.Maximum);
                             });
-                        });
+                        },
+                        targetSheet,
+                        allLinesSnapshot);
                 }
                 finally
                 {
@@ -781,7 +801,7 @@ namespace VonmaxErp.Modules.Copi06
                         _isRunning = false;
                         SetRunningUiState(false);
                         RefreshGridStatusOnly();
-                        OnBatchesFinished(results);
+                        OnBatchesFinished(results, srcFile, targetSheet);
                     });
                 }
             });
@@ -790,7 +810,7 @@ namespace VonmaxErp.Modules.Copi06
             worker.Start();
         }
 
-        private void OnBatchesFinished(List<Copi06BatchResult> results)
+        private void OnBatchesFinished(List<Copi06BatchResult> results, string srcFile, string targetSheet)
         {
             Form parentForm = FindForm();
             if (parentForm != null)
@@ -801,23 +821,94 @@ namespace VonmaxErp.Modules.Copi06
             if (results == null || results.Count == 0) return;
 
             int okCount = results.Count(r => r.Success);
+            int custCount = results.Where(r => r.Success && r.Batch != null)
+                .Select(r => r.Batch.CustomerName ?? "")
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+            bool anyPendingExcelWrite = results.Any(r => r.Success && !r.WrittenToExcel);
             Copi06BatchResult failed = results.FirstOrDefault(r => !r.Success);
+
+            // If WPS locked the original file during the run, offer an immediate Retry loop so closing WPS writes all orders at once
+            while (anyPendingExcelWrite && !string.IsNullOrEmpty(srcFile) && File.Exists(srcFile))
+            {
+                Copi06BatchResult fbRes = results.FirstOrDefault(r => !string.IsNullOrEmpty(r.FallbackExcelPath));
+                string fbNote = fbRes != null ? ("\r\n(Đã lưu sẵn bản dự phòng: " + Path.GetFileName(fbRes.FallbackExcelPath) + " & đã copy sẵn vào Clipboard)") : "";
+                DialogResult retryDr = MessageBox.Show(this,
+                    string.Format("Đã nhập xong {0} đơn ERP ({1} khách hàng), nhưng file Excel gốc hiện đang mở trên WPS Office nên chưa ghi đè trực tiếp được.{2}\r\n\r\n" +
+                                  "• Hãy đóng file Excel trên WPS Office rồi bấm [Retry / Thử lại] để ghi toàn bộ Mã ĐĐH thẳng vào file gốc ngay.\r\n" +
+                                  "• Hoặc bấm [Cancel] để sang WPS nhấn Ctrl+V dán trực tiếp.",
+                        okCount, custCount, fbNote),
+                    "Hoàn tất nhập ERP — Chờ ghi vào file Excel gốc",
+                    MessageBoxButtons.RetryCancel,
+                    MessageBoxIcon.Information);
+
+                if (retryDr != DialogResult.Retry) break;
+
+                try
+                {
+                    List<XlsxCellUpdate> allUpdates = Copi06OrderParser.BuildExcelWriteUpdates(_lines, _config.DefaultOrderType);
+                    XlsxWorkbook.WriteCells(srcFile, targetSheet, allUpdates);
+                    foreach (Copi06OrderLine l in _lines)
+                    {
+                        if (!string.IsNullOrEmpty(l.AssignedErpOrderNo))
+                        {
+                            l.ExistingOrderType = l.GetEffectiveOrderType(_config.DefaultOrderType);
+                            l.ExistingErpOrderNo = l.AssignedErpOrderNo;
+                            if (!l.RunStatus.EndsWith("(Đã ghi Excel)")) l.RunStatus += " (Đã ghi Excel)";
+                        }
+                    }
+                    foreach (Copi06BatchResult r in results)
+                    {
+                        if (r.Success)
+                        {
+                            r.WrittenToExcel = true;
+                            if (!string.IsNullOrEmpty(r.FallbackExcelPath) && File.Exists(r.FallbackExcelPath))
+                            {
+                                try { File.Delete(r.FallbackExcelPath); } catch { }
+                            }
+                        }
+                    }
+                    anyPendingExcelWrite = false;
+                    RefreshGridStatusOnly();
+                    AppendLog("Đã ghi toàn bộ Mã ĐĐH của các khách hàng vào file Excel gốc thành công!");
+                }
+                catch (IOException)
+                {
+                    // Still locked in WPS -> loop repeats cleanly
+                }
+            }
 
             if (failed == null)
             {
                 SystemSounds.Asterisk.Play();
-                string codes = string.Join(", ", results.Select(r => r.GeneratedErpOrderNo).ToArray());
+                var summaryLines = new List<string>();
+                foreach (Copi06BatchResult r in results)
+                {
+                    string cName = (r.Batch != null && !string.IsNullOrEmpty(r.Batch.CustomerName)) ? r.Batch.CustomerName : "KH";
+                    summaryLines.Add(string.Format("  • {0} (PO: {1}) -> Mã ĐĐH: {2}", cName, r.Batch != null ? r.Batch.CustomerPo : "", r.GeneratedErpOrderNo));
+                }
+                string writeStatus = !anyPendingExcelWrite
+                    ? "Đã tự động ghi toàn bộ Loại ĐĐH & Mã ĐĐH vào file Excel!"
+                    : "Đã copy sẵn cột Loại ĐĐH + Mã ĐĐH vào Clipboard để bạn Ctrl+V trên WPS!";
+
                 MessageBox.Show(this,
-                    string.Format("ĐÃ NHẬP THÀNH CÔNG {0}/{1} ĐƠN HÀNG VÀO COPI06!\r\n\r\nMã ĐĐH ERP mới tạo: {2}\r\n\r\nBạn có thể bấm 'Copy cột Loại + Mã ĐĐH' để dán vào WPS Office hoặc bấm 'Ghi Mã ĐĐH vào file Excel'.",
-                        okCount, results.Count, codes),
-                    "Hoàn tất nhập COPI06", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    string.Format("ĐÃ NHẬP HOÀN TẤT {0} KHÁCH HÀNG ({1} ĐƠN ERP)!\r\n\r\n{2}\r\n\r\n{3}",
+                        Math.Max(1, custCount), okCount, string.Join("\r\n", summaryLines.ToArray()), writeStatus),
+                    "Hoàn tất toàn bộ các khách hàng", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             else
             {
                 SystemSounds.Exclamation.Play();
+                string savedNote = okCount > 0
+                    ? string.Format("({0} đơn của các khách hàng trước đó ĐÃ ĐƯỢC LƯU ERP & GHI MÃ ĐĐH VÀO EXCEL an toàn).\r\n\r\n", okCount)
+                    : "";
                 MessageBox.Show(this,
-                    string.Format("Đã hoàn tất {0} đơn; tạm dừng tại PO [{1}]:\r\n\r\n{2}",
-                        okCount, failed.Batch != null ? failed.Batch.CustomerPo : "", failed.ErrorMessage),
+                    string.Format("Đã hoàn tất {0} đơn; tạm dừng tại KH [{1}] PO [{2}]:\r\n{3}{4}",
+                        okCount,
+                        failed.Batch != null ? failed.Batch.CustomerName : "",
+                        failed.Batch != null ? failed.Batch.CustomerPo : "",
+                        savedNote,
+                        failed.ErrorMessage),
                     failed.Cancelled ? "Đã dừng theo yêu cầu" : "Tạm dừng an toàn để kiểm tra",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }

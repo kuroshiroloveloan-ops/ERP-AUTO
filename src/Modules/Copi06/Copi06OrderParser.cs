@@ -189,29 +189,59 @@ namespace VonmaxErp.Modules.Copi06
             string defaultType = string.IsNullOrEmpty(config.DefaultOrderType) ? "2201" : config.DefaultOrderType.Trim();
             string custCode = string.IsNullOrEmpty(config.DefaultCustomerCode) ? "YW01" : config.DefaultCustomerCode.Trim();
 
-            var map = new Dictionary<string, Copi06OrderBatch>(StringComparer.OrdinalIgnoreCase);
-            foreach (Copi06OrderLine line in lines)
-            {
-                if (line == null || !line.Selected || line.HasBlockingError) continue;
-                string orderType = line.GetEffectiveOrderType(defaultType).Trim();
-                string poTrim = (line.CustomerPo ?? "").Trim();
-                string custDisambiguator = string.IsNullOrEmpty(poTrim) ? (line.CustomerName ?? "").Trim() : "";
-                string key = string.Format("{0}||{1}||{2}||{3}", orderType, line.OrderDateErp, poTrim, custDisambiguator);
+            List<Copi06OrderLine> activeLines = lines
+                .Where(l => l != null && l.Selected && !l.HasBlockingError)
+                .ToList();
+            if (activeLines.Count == 0) return batches;
 
-                Copi06OrderBatch batch;
-                if (!map.TryGetValue(key, out batch))
+            // Preserve customer turn order as customers first appear in the Excel file
+            var customerTurnOrder = new List<string>();
+            var customerBuckets = new Dictionary<string, List<Copi06OrderLine>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (Copi06OrderLine line in activeLines)
+            {
+                string custKey = (line.CustomerName ?? "").Trim();
+                List<Copi06OrderLine> bucket;
+                if (!customerBuckets.TryGetValue(custKey, out bucket))
                 {
-                    batch = new Copi06OrderBatch
-                    {
-                        OrderType = orderType,
-                        CustomerCode = custCode,
-                        OrderDateErp = line.OrderDateErp,
-                        CustomerPo = line.CustomerPo.Trim()
-                    };
-                    map[key] = batch;
-                    batches.Add(batch);
+                    bucket = new List<Copi06OrderLine>();
+                    customerBuckets[custKey] = bucket;
+                    customerTurnOrder.Add(custKey);
                 }
-                batch.Lines.Add(line);
+                bucket.Add(line);
+            }
+
+            int totalTurns = customerTurnOrder.Count;
+            for (int tIdx = 0; tIdx < totalTurns; tIdx++)
+            {
+                string custKey = customerTurnOrder[tIdx];
+                List<Copi06OrderLine> custLines = customerBuckets[custKey];
+                var poMap = new Dictionary<string, Copi06OrderBatch>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (Copi06OrderLine line in custLines)
+                {
+                    string orderType = line.GetEffectiveOrderType(defaultType).Trim();
+                    string poTrim = (line.CustomerPo ?? "").Trim();
+                    string key = string.Format("{0}||{1}||{2}||{3}", custKey, orderType, line.OrderDateErp, poTrim);
+
+                    Copi06OrderBatch batch;
+                    if (!poMap.TryGetValue(key, out batch))
+                    {
+                        batch = new Copi06OrderBatch
+                        {
+                            CustomerName = custKey,
+                            CustomerTurnIndex = tIdx + 1,
+                            TotalCustomerTurns = totalTurns,
+                            OrderType = orderType,
+                            CustomerCode = custCode,
+                            OrderDateErp = line.OrderDateErp,
+                            CustomerPo = poTrim
+                        };
+                        poMap[key] = batch;
+                        batches.Add(batch);
+                    }
+                    batch.Lines.Add(line);
+                }
             }
 
             return batches;

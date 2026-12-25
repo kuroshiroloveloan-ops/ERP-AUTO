@@ -15,6 +15,8 @@ namespace VonmaxErp.Modules.Copi06
         public bool Success { get; set; }
         public bool Cancelled { get; set; }
         public bool Confirmed { get; set; }
+        public bool WrittenToExcel { get; set; }
+        public string FallbackExcelPath { get; set; }
         public string GeneratedErpOrderNo { get; set; }
         public decimal ErpTotalQty { get; set; }
         public decimal ErpTotalWeightKg { get; set; }
@@ -23,6 +25,7 @@ namespace VonmaxErp.Modules.Copi06
 
         public Copi06BatchResult()
         {
+            FallbackExcelPath = "";
             GeneratedErpOrderNo = "";
             ErrorMessage = "";
         }

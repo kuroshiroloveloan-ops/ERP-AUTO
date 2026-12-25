@@ -145,5 +145,34 @@ namespace VonmaxErp.Tests
             Assert.Equal(2, batches.Count, "Blank-PO rows for different customers MUST NOT merge into 1 batch");
             Assert.Equal("2202", batches[0].OrderType, "Batch 0 uses 2202");
         }
+
+        [Fact]
+        public void BuildBatches_MultiCustomerSheet_AlwaysSplitsAndOrdersSequentiallyByCustomer()
+        {
+            var sheet = new XlsxSheetData("202507");
+            sheet.SetCell(4, 1, "Ngày nhận đơn", null);
+            sheet.SetCell(4, 2, "Số đơn hàng của KH", null);
+            sheet.SetCell(4, 3, "Mã Liệu", null);
+            sheet.SetCell(4, 4, "Khách hàng", null);
+            sheet.SetCell(4, 5, "Số lượng đơn hàng", null);
+            sheet.SetCell(4, 8, "Ngày khách hàng yêu cầu hoàn thành", null);
+
+            // Interleaved customers: TPV (row 5), EVS (row 6), TPV second PO (row 7), EVP (row 8 - even sharing PO text with EVS!)
+            sheet.SetCell(5, 1, "23-Dec-26", null); sheet.SetCell(5, 2, "PO-TPV-1", null); sheet.SetCell(5, 3, "TYF5047-A/VI", null); sheet.SetCell(5, 4, "PIONEER TPV", null); sheet.SetCell(5, 5, "1000", 1000); sheet.SetCell(5, 8, "23-Jan-27", null);
+            sheet.SetCell(6, 1, "23-Dec-26", null); sheet.SetCell(6, 2, "PO-SHARED", null); sheet.SetCell(6, 3, "C02-739793", null); sheet.SetCell(6, 4, "ESTEC EVS", null); sheet.SetCell(6, 5, "2000", 2000); sheet.SetCell(6, 8, "23-Jan-27", null);
+            sheet.SetCell(7, 1, "23-Dec-26", null); sheet.SetCell(7, 2, "PO-TPV-2", null); sheet.SetCell(7, 3, "TYF8099-A/VI", null); sheet.SetCell(7, 4, "PIONEER TPV", null); sheet.SetCell(7, 5, "3000", 3000); sheet.SetCell(7, 8, "23-Jan-27", null);
+            sheet.SetCell(8, 1, "23-Dec-26", null); sheet.SetCell(8, 2, "PO-SHARED", null); sheet.SetCell(8, 3, "C12-769311", null); sheet.SetCell(8, 4, "ESTEC EVP", null); sheet.SetCell(8, 5, "4000", 4000); sheet.SetCell(8, 8, "23-Jan-27", null);
+
+            var cfg = new AppConfig();
+            List<Copi06OrderLine> lines = Copi06OrderParser.ParseSheet(sheet, cfg);
+            List<Copi06OrderBatch> batches = Copi06OrderParser.BuildBatches(lines, cfg);
+
+            Assert.Equal(4, batches.Count, "4 distinct batches (different customers with same PO never merge)");
+            // Grouped sequentially by Customer: both PIONEER TPV batches complete first, then ESTEC EVS, then ESTEC EVP!
+            Assert.Equal("PIONEER TPV", batches[0].CustomerName, "Turn 1 batch 1 is PIONEER TPV");
+            Assert.Equal("PIONEER TPV", batches[1].CustomerName, "Turn 1 batch 2 is PIONEER TPV");
+            Assert.Equal("ESTEC EVS", batches[2].CustomerName, "Turn 2 is ESTEC EVS");
+            Assert.Equal("ESTEC EVP", batches[3].CustomerName, "Turn 3 is ESTEC EVP");
+        }
     }
 }

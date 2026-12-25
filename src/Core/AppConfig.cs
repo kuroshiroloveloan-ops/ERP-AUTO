@@ -13,6 +13,7 @@ namespace VonmaxErp.Core
         public string ItemPrefix { get; set; }
         public string TargetUnit { get; set; }
         public bool AutoConfirmAfterSave { get; set; }
+        public bool AutoWriteBackExcel { get; set; }
         public string SpeedProfile { get; set; }
         public string DefaultOrdersFolder { get; set; }
         public string LastOpenedExcelPath { get; set; }
@@ -29,6 +30,7 @@ namespace VonmaxErp.Core
             ItemPrefix = "4-";
             TargetUnit = "PCS";
             AutoConfirmAfterSave = false;
+            AutoWriteBackExcel = true;
             SpeedProfile = "Chuẩn";
             DefaultOrdersFolder = @"\\VONMAX-TERMINALB\業務部(Kinh doanh)\ĐƠN KHÁCH HÀNG\2026";
             LastOpenedExcelPath = "";

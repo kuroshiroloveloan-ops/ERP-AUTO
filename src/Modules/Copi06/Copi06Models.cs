@@ -63,6 +63,9 @@ namespace VonmaxErp.Modules.Copi06
 
     public class Copi06OrderBatch
     {
+        public string CustomerName { get; set; }
+        public int CustomerTurnIndex { get; set; }
+        public int TotalCustomerTurns { get; set; }
         public string OrderType { get; set; }
         public string CustomerCode { get; set; }
         public string OrderDateErp { get; set; }
@@ -71,6 +74,9 @@ namespace VonmaxErp.Modules.Copi06
 
         public Copi06OrderBatch()
         {
+            CustomerName = "";
+            CustomerTurnIndex = 1;
+            TotalCustomerTurns = 1;
             OrderType = "2201";
             CustomerCode = "YW01";
             OrderDateErp = "";
