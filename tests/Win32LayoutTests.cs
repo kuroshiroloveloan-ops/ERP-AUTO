@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Windows.Forms;
+using VonmaxErp.Modules.Copi06;
+using VonmaxErp.Win32;
+
+namespace VonmaxErp.Tests
+{
+    public class Win32LayoutTests
+    {
+        [Fact]
+        public void Copi06FormMap_ResolvesAllControlsInBothUnmaximizedAndMaximizedRecordedSnapshots()
+        {
+            // Snapshot 1: Maximized TfrmCopi06 (1374x736) from real recorded forms_dump.jsonl line 10
+            var maxControls = new List<ControlSnapshot>
+            {
+                new ControlSnapshot(396822, 331356, "TStatusBar", "Insert", 4, 714, 1366, 18),
+                new ControlSnapshot(69324, 69322, "TdxRibbonGroupBarControl", "編輯", 4, 64, 144, 92),
+                new ControlSnapshot(69346, 69322, "TdxRibbonGroupBarControl", "儲存", 486, 64, 93, 92),
+                new ControlSnapshot(69362, 69322, "TdxRibbonGroupBarControl", "校驗", 579, 64, 158, 92),
+
+                // Top header TPanel
+                new ControlSnapshot(69478, 69476, "TPanel", "", 41, 152, 1292, 78),
+                new ControlSnapshot(69486, 69478, "TFDBEdit", "2201", 126, 156, 60, 21),
+                new ControlSnapshot(69480, 69478, "TFDBEdit", "20261223002", 126, 180, 99, 21),
+                new ControlSnapshot(69482, 69478, "TFDBEdit", "2026/12/23", 371, 156, 89, 21),
+                new ControlSnapshot(69484, 69478, "TFDBEdit", "YW01", 371, 180, 89, 21),
+
+                // Middle tabs
+                new ControlSnapshot(396854, 134868, "TcxPageControl", "", 41, 237, 1292, 175),
+                new ControlSnapshot(69436, 396854, "TcxTabSheet", "DL GD (1)", 41, 259, 1292, 153),
+                new ControlSnapshot(69438, 69436, "TFDBEdit", "", 159, 262, 100, 21),
+                new ControlSnapshot(69444, 69436, "TFDBEdit", "MRP-26-16828", 159, 382, 174, 21),
+                new ControlSnapshot(69446, 69436, "TFDBEdit", "", 490, 383, 336, 21),
+
+                // Detail grid
+                new ControlSnapshot(69428, 69420, "TcxGridSite", "", 41, 419, 1292, 166),
+
+                // Bottom totals TPanel
+                new ControlSnapshot(331344, 331346, "TPanel", "", 41, 592, 1292, 85),
+                new ControlSnapshot(134848, 331344, "TFDBEdit", "230,710.2", 120, 597, 180, 21),
+                new ControlSnapshot(69406, 331344, "TFDBEdit", "520,000", 471, 597, 115, 21),
+                new ControlSnapshot(69412, 331344, "TFDBEdit", "33,524", 742, 597, 82, 21)
+            };
+
+            Copi06FormMap mapMax = Copi06FormMap.Resolve(new IntPtr(331356), maxControls);
+            Assert.True(mapMax.IsComplete(), "Maximized form map complete");
+            Assert.Equal(new IntPtr(69486), mapMax.LoaiDdhEdit, "LoaiDdhEdit");
+            Assert.Equal(new IntPtr(69480), mapMax.MaDdhEdit, "MaDdhEdit");
+            Assert.Equal(new IntPtr(69482), mapMax.NgayCtEdit, "NgayCtEdit");
+            Assert.Equal(new IntPtr(69484), mapMax.MaKhEdit, "MaKhEdit");
+            Assert.Equal(new IntPtr(69444), mapMax.MaDdhKhEdit, "MaDdhKhEdit");
+            Assert.Equal(new IntPtr(69428), mapMax.DetailGridSite, "DetailGridSite");
+            Assert.Equal(new IntPtr(69406), mapMax.TongSlEdit, "TongSlEdit");
+            Assert.Equal(new IntPtr(69412), mapMax.TongSlDongGoiEdit, "TongSlDongGoiEdit");
+            Assert.Equal(new IntPtr(134848), mapMax.SoTienDdhEdit, "SoTienDdhEdit");
+
+            // Snapshot 2: Unmaximized TfrmCopi06 (1016x660) from forms_dump.jsonl line 5
+            var unmaxControls = new List<ControlSnapshot>
+            {
+                new ControlSnapshot(396822, 331356, "TStatusBar", "Browse", 1, 641, 1014, 18),
+                new ControlSnapshot(69324, 69322, "TdxRibbonGroupBarControl", "編輯", 1, 60, 144, 92),
+                new ControlSnapshot(69346, 69322, "TdxRibbonGroupBarControl", "儲存", 483, 60, 80, 92),
+                new ControlSnapshot(69362, 69322, "TdxRibbonGroupBarControl", "校驗", 563, 60, 126, 92),
+
+                new ControlSnapshot(69478, 69476, "TPanel", "", 38, 148, 969, 78),
+                new ControlSnapshot(69486, 69478, "TFDBEdit", "", 123, 152, 60, 21),
+                new ControlSnapshot(69480, 69478, "TFDBEdit", "", 123, 176, 99, 21),
+                new ControlSnapshot(69482, 69478, "TFDBEdit", "", 368, 152, 89, 21),
+                new ControlSnapshot(69484, 69478, "TFDBEdit", "", 368, 176, 89, 21),
+
+                new ControlSnapshot(396854, 134868, "TcxPageControl", "", 38, 233, 969, 175),
+                new ControlSnapshot(69436, 396854, "TcxTabSheet", "DL GD (1)", 38, 255, 969, 153),
+                new ControlSnapshot(69444, 69436, "TFDBEdit", "", 156, 378, 174, 21),
+
+                new ControlSnapshot(69428, 69420, "TcxGridSite", "", 38, 415, 969, 126),
+
+                new ControlSnapshot(331344, 331346, "TPanel", "", 38, 548, 969, 85),
+                new ControlSnapshot(134848, 331344, "TFDBEdit", "0", 117, 553, 180, 21),
+                new ControlSnapshot(69406, 331344, "TFDBEdit", "0", 468, 553, 115, 21),
+                new ControlSnapshot(69412, 331344, "TFDBEdit", "0", 739, 553, 82, 21)
+            };
+
+            Copi06FormMap mapUnmax = Copi06FormMap.Resolve(new IntPtr(331356), unmaxControls);
+            Assert.True(mapUnmax.IsComplete(), "Unmaximized form map complete");
+            Assert.Equal(new IntPtr(69486), mapUnmax.LoaiDdhEdit, "Unmax LoaiDdhEdit");
+            Assert.Equal(new IntPtr(69444), mapUnmax.MaDdhKhEdit, "Unmax MaDdhKhEdit");
+            Assert.Equal(new IntPtr(69406), mapUnmax.TongSlEdit, "Unmax TongSlEdit");
+        }
+
+        [Fact]
+        public void ErpWin32Driver_ReplaceEditTextAndReadBack_WorksOnLiveWin32EditHandle()
+        {
+            using (var form = new Form())
+            using (var tb = new TextBox())
+            {
+                tb.Text = "OLD_VALUE";
+                form.Controls.Add(tb);
+                IntPtr formHandle = form.Handle;
+                IntPtr tbHandle = tb.Handle;
+                Assert.True(formHandle != IntPtr.Zero && tbHandle != IntPtr.Zero, "Handles created");
+
+                ErpWin32Driver.ReplaceEditControlTextDirect(tbHandle, "4-TYF5047-A/VI");
+                string readBack = ErpWin32Driver.SafeGetText(tbHandle);
+                Assert.Equal("4-TYF5047-A/VI", readBack, "Win32 EM_REPLACESEL + WM_GETTEXT exact match");
+            }
+
+            int expectedInputSize = IntPtr.Size == 8 ? 40 : 28;
+            int actualInputSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeWin32.INPUT));
+            Assert.Equal(expectedInputSize, actualInputSize, "Win32 INPUT struct size matches OS architecture (40 bytes on x64)");
+        }
+    }
+}
