@@ -1,0 +1,48 @@
+param(
+    [switch]$Test,
+    [switch]$BuildApp = $true
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$csc  = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$bin  = Join-Path $root "bin"
+New-Item -ItemType Directory -Force -Path $bin | Out-Null
+
+$refs = @(
+    "/r:System.dll",
+    "/r:System.Core.dll",
+    "/r:System.Xml.dll",
+    "/r:System.Xml.Linq.dll",
+    "/r:System.IO.Compression.dll",
+    "/r:System.IO.Compression.FileSystem.dll",
+    "/r:System.Web.Extensions.dll",
+    "/r:System.Drawing.dll",
+    "/r:System.Windows.Forms.dll"
+)
+
+$srcFiles = @(Get-ChildItem (Join-Path $root "src") -Recurse -Filter "*.cs" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+
+if ($Test) {
+    $srcNoMain = @($srcFiles | Where-Object { $_ -notmatch '\\Program\.cs$' })
+    $testFiles = @(Get-ChildItem (Join-Path $root "tests") -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName })
+    $allTestSrc = $srcNoMain + $testFiles
+    $testExe = Join-Path $bin "VonmaxErpTests.exe"
+    & $csc /nologo /utf8output /target:exe "/out:$testExe" @refs @allTestSrc
+    if ($LASTEXITCODE -ne 0) {
+        throw "Test compilation failed with exit code $LASTEXITCODE"
+    }
+    & $testExe
+    if ($LASTEXITCODE -ne 0) {
+        throw "Test suite failed with exit code $LASTEXITCODE"
+    }
+}
+
+if ($BuildApp -and -not $Test) {
+    $appExe = Join-Path $bin "VonmaxErpAutomator.exe"
+    & $csc /nologo /utf8output /target:winexe "/out:$appExe" @refs @srcFiles
+    if ($LASTEXITCODE -ne 0) {
+        throw "App compilation failed with exit code $LASTEXITCODE"
+    }
+    Write-Host "Built successfully: $appExe"
+}

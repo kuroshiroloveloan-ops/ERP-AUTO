@@ -1,0 +1,5 @@
+bin/
+logs/
+.superpowers/
+*.pdb
+config.json
