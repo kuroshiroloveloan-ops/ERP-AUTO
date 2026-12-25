@@ -10,6 +10,7 @@ using System.Threading;
 using System.Windows.Forms;
 using VonmaxErp.Core;
 using VonmaxErp.Excel;
+using VonmaxErp.UI;
 using VonmaxErp.Win32;
 
 namespace VonmaxErp.Modules.Copi06
@@ -160,11 +161,11 @@ namespace VonmaxErp.Modules.Copi06
 
             _chkAutoConfirm = new CheckBox
             {
-                Text = "Tự động Xác nhận sau khi Lưu",
+                Text = "Tự động Xác nhận",
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(180, 83, 9),
-                Margin = new Padding(12, 4, 8, 0)
+                Margin = new Padding(8, 4, 4, 0)
             };
 
             EventHandler saveCfgHandler = delegate { SaveControlsIntoConfig(); };
@@ -173,27 +174,39 @@ namespace VonmaxErp.Modules.Copi06
             _txtItemPrefix.Leave += delegate
             {
                 SaveControlsIntoConfig();
-                ReapplyPrefixToLoadedLines();
+                ReapplyRulesAndRefreshGrid();
             };
             _txtUnit.Leave += saveCfgHandler;
             _cmbSpeed.SelectedIndexChanged += saveCfgHandler;
             _chkAutoConfirm.CheckedChanged += saveCfgHandler;
 
-            var btnProbeErp = CreateButton("Kiểm tra cửa sổ COPI06", Point.Empty, new Size(165, 26), Color.FromArgb(238, 242, 255), Color.FromArgb(67, 56, 202));
-            btnProbeErp.Margin = new Padding(10, 0, 0, 0);
+            var btnRules = CreateButton("Quy tắc KH & Mã đặc biệt", Point.Empty, new Size(172, 26), Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14));
+            btnRules.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+            btnRules.Margin = new Padding(6, 0, 0, 0);
+            btnRules.Click += delegate { OpenItemRulesManager(); };
+
+            var btnAddSpecial = CreateButton("+ Mã đặc biệt", Point.Empty, new Size(102, 26), Color.FromArgb(220, 252, 231), Color.FromArgb(22, 101, 52));
+            btnAddSpecial.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+            btnAddSpecial.Margin = new Padding(4, 0, 0, 0);
+            btnAddSpecial.Click += delegate { OpenQuickSpecialItemForSelectedOrBlank(); };
+
+            var btnProbeErp = CreateButton("Kiểm tra COPI06", Point.Empty, new Size(118, 26), Color.FromArgb(238, 242, 255), Color.FromArgb(67, 56, 202));
+            btnProbeErp.Margin = new Padding(4, 0, 0, 0);
             btnProbeErp.Click += delegate { RunProbeCopi06(); };
 
-            cfgBar.Controls.Add(MakeInlineLabel("Loại ĐĐH:"));
+            cfgBar.Controls.Add(MakeInlineLabel("Loại:"));
             cfgBar.Controls.Add(_txtOrderType);
             cfgBar.Controls.Add(MakeInlineLabel("Mã KH:"));
             cfgBar.Controls.Add(_txtCustomerCode);
-            cfgBar.Controls.Add(MakeInlineLabel("Tiền tố SP:"));
+            cfgBar.Controls.Add(MakeInlineLabel("Tiền tố:"));
             cfgBar.Controls.Add(_txtItemPrefix);
-            cfgBar.Controls.Add(MakeInlineLabel("Đơn vị:"));
+            cfgBar.Controls.Add(MakeInlineLabel("ĐV:"));
             cfgBar.Controls.Add(_txtUnit);
             cfgBar.Controls.Add(MakeInlineLabel("Tốc độ:"));
             cfgBar.Controls.Add(_cmbSpeed);
             cfgBar.Controls.Add(_chkAutoConfirm);
+            cfgBar.Controls.Add(btnRules);
+            cfgBar.Controls.Add(btnAddSpecial);
             cfgBar.Controls.Add(btnProbeErp);
             root.Controls.Add(cfgBar, 0, 1);
 
@@ -319,6 +332,27 @@ namespace VonmaxErp.Modules.Copi06
                 if (g.IsCurrentCellDirty) g.CommitEdit(DataGridViewDataErrorContexts.Commit);
             };
             g.CellValueChanged += OnGridCellValueChanged;
+
+            var ctxMenu = new ContextMenuStrip();
+            var miQuickSpec = new ToolStripMenuItem("Đặt Mã SP ERP đặc biệt cho mã đang chọn...");
+            miQuickSpec.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            miQuickSpec.Click += delegate { OpenQuickSpecialItemForSelectedOrBlank(); };
+            var miOpenRules = new ToolStripMenuItem("Mở bảng Quy tắc Khách hàng & Mã đặc biệt...");
+            miOpenRules.Click += delegate { OpenItemRulesManager(); };
+            ctxMenu.Items.Add(miQuickSpec);
+            ctxMenu.Items.Add(new ToolStripSeparator());
+            ctxMenu.Items.Add(miOpenRules);
+            g.ContextMenuStrip = ctxMenu;
+
+            g.CellMouseDown += delegate(object s, DataGridViewCellMouseEventArgs ev)
+            {
+                if (ev.Button == MouseButtons.Right && ev.RowIndex >= 0 && ev.RowIndex < g.Rows.Count)
+                {
+                    g.ClearSelection();
+                    g.Rows[ev.RowIndex].Selected = true;
+                    g.CurrentCell = g.Rows[ev.RowIndex].Cells[Math.Max(0, ev.ColumnIndex)];
+                }
+            };
 
             return g;
         }
@@ -503,14 +537,61 @@ namespace VonmaxErp.Modules.Copi06
             RefreshGridStatusOnly();
         }
 
-        private void ReapplyPrefixToLoadedLines()
+        public string GetDisplayedErpItemCode(int rowIndex)
+        {
+            if (_grid == null || rowIndex < 0 || rowIndex >= _grid.Rows.Count) return "";
+            return Convert.ToString(_grid.Rows[rowIndex].Cells[4].Value ?? "");
+        }
+
+        public void ReapplyRulesAndRefreshGrid()
         {
             if (_lines == null || _lines.Count == 0) return;
-            foreach (Copi06OrderLine l in _lines)
-            {
-                l.ErpItemCode = Copi06OrderParser.ApplyItemPrefix(l.RawItemCode, _config.ItemPrefix);
-            }
+            Copi06OrderParser.ReevaluateItemCodes(_lines, _config);
             RefreshGridStatusOnly();
+        }
+
+        private void OpenItemRulesManager()
+        {
+            if (_isRunning) return;
+            SaveControlsIntoConfig();
+            using (var dlg = new ItemRulesDialog(_config))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    _config.Save(_configPath);
+                    ReapplyRulesAndRefreshGrid();
+                    AppendLog(string.Format("Đã cập nhật Quy tắc Mã SP ({0} quy tắc Khách hàng, {1} Mã đặc biệt).",
+                        _config.CustomerRules != null ? _config.CustomerRules.Count : 0,
+                        _config.SpecialItems != null ? _config.SpecialItems.Count : 0));
+                }
+            }
+        }
+
+        private void OpenQuickSpecialItemForSelectedOrBlank()
+        {
+            if (_isRunning) return;
+            SaveControlsIntoConfig();
+
+            string initRaw = "";
+            string initCust = "";
+            string initErp = "";
+            if (_grid.CurrentRow != null && _grid.CurrentRow.Index >= 0 && _grid.CurrentRow.Index < _lines.Count)
+            {
+                Copi06OrderLine cur = _lines[_grid.CurrentRow.Index];
+                initRaw = cur.RawItemCode;
+                initCust = cur.CustomerName;
+                initErp = cur.ErpItemCode;
+            }
+
+            using (var dlg = new QuickSpecialItemDialog(_config, initRaw, initCust, initErp))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    _config.Save(_configPath);
+                    ReapplyRulesAndRefreshGrid();
+                    AppendLog("Đã lưu Mã đặc biệt mới và cập nhật lại bảng xem trước.");
+                }
+            }
         }
 
         private void BrowseExcelFile()

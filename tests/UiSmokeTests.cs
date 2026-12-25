@@ -35,6 +35,19 @@ namespace VonmaxErp.Tests
                     Assert.True(view != null, "Copi06ModuleView instantiated");
                     view.LoadExcelFile(Real23DecXlsx);
                     Assert.Equal(9, view.LoadedLineCount, "9 lines loaded into DataGridView from 23.Dec.xlsx");
+
+                    // Verify ItemRulesDialog live preview & instant grid re-application
+                    using (var dlg = new ItemRulesDialog(cfg))
+                    {
+                        IntPtr dh = dlg.Handle;
+                        Assert.True(dh != IntPtr.Zero, "ItemRulesDialog handle created");
+                        dlg.SetSandboxInputs("PIONEER TPV", "TYF7482-A/VI");
+                        Assert.Equal("4-TYF7482-A", dlg.CurrentSandboxErpCode, "Live sandbox preview transforms Pioneer TPV");
+                    }
+
+                    ItemCodeRuleEngine.UpsertSpecialItem(cfg, "FOSTER FSM", "608642", "608642-SPEC", "Test special code");
+                    view.ReapplyRulesAndRefreshGrid();
+                    Assert.Equal("4-608642-SPEC", view.GetDisplayedErpItemCode(0), "Grid row 0 updated live to 4-608642-SPEC");
                 }
             }
             finally
