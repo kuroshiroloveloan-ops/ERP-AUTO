@@ -1,0 +1,834 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Media;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+using VonmaxErp.Core;
+using VonmaxErp.Excel;
+
+namespace VonmaxErp.Modules.Copi06
+{
+    public class Copi06Module : IErpModule
+    {
+        private readonly string _auditLogDir;
+        public Copi06ModuleView ActiveView { get; private set; }
+
+        public Copi06Module(string auditLogDir)
+        {
+            _auditLogDir = auditLogDir;
+        }
+
+        public string ModuleCode { get { return "COPI06"; } }
+        public string DisplayName { get { return "Đơn đặt hàng khách hàng (COPI06)"; } }
+        public bool IsReady { get { return true; } }
+
+        public Control CreateView(AppConfig config, string configFilePath, Action<string> logCallback)
+        {
+            ActiveView = new Copi06ModuleView(config, configFilePath, _auditLogDir, logCallback);
+            ActiveView.Dock = DockStyle.Fill;
+            return ActiveView;
+        }
+    }
+
+    public class Copi06ModuleView : UserControl
+    {
+        private readonly AppConfig _config;
+        private readonly string _configPath;
+        private readonly string _auditLogDir;
+        private readonly Action<string> _log;
+
+        private TextBox _txtFilePath;
+        private ComboBox _cmbSheet;
+        private TextBox _txtOrderType;
+        private TextBox _txtCustomerCode;
+        private TextBox _txtItemPrefix;
+        private TextBox _txtUnit;
+        private ComboBox _cmbSpeed;
+        private CheckBox _chkAutoConfirm;
+
+        private Label _lblSummary;
+        private DataGridView _grid;
+        private Button _btnStart;
+        private Button _btnStop;
+        private Button _btnCopyClip;
+        private Button _btnWriteExcel;
+        private ProgressBar _progressBar;
+
+        private List<Copi06OrderLine> _lines = new List<Copi06OrderLine>();
+        private volatile bool _isRunning = false;
+        private volatile bool _cancelRequested = false;
+        private bool _suppressGridEvents = false;
+
+        public int LoadedLineCount
+        {
+            get { return _lines != null ? _lines.Count : 0; }
+        }
+
+        public Copi06ModuleView(AppConfig config, string configPath, string auditLogDir, Action<string> logCallback)
+        {
+            _config = config ?? new AppConfig();
+            _configPath = configPath;
+            _auditLogDir = auditLogDir;
+            _log = logCallback;
+
+            AllowDrop = true;
+            DragEnter += OnViewDragEnter;
+            DragDrop += OnViewDragDrop;
+
+            InitializeLayout();
+            LoadConfigIntoControls();
+        }
+
+        private void InitializeLayout()
+        {
+            BackColor = Color.FromArgb(248, 250, 252);
+            Font = new Font("Segoe UI", 9f);
+
+            var root = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 5,
+                Padding = new Padding(8, 6, 8, 6)
+            };
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40f));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46f));
+
+            // Row 0: File picker bar
+            var fileBar = new Panel { Dock = DockStyle.Fill };
+            var lblFile = new Label { Text = "File Excel:", AutoSize = true, Location = new Point(2, 9), Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            _txtFilePath = new TextBox { Location = new Point(70, 6), Width = 420, Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, ReadOnly = false };
+
+            var btnBrowse = CreateButton("Chọn file...", new Point(498, 4), new Size(92, 28), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            btnBrowse.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnBrowse.Click += delegate { BrowseExcelFile(); };
+
+            var btnLatest = CreateButton("Mở file mới nhất", new Point(596, 4), new Size(126, 28), Color.FromArgb(224, 242, 254), Color.FromArgb(3, 105, 161));
+            btnLatest.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnLatest.Click += delegate { OpenLatestDailyOrderFile(); };
+
+            var btnReload = CreateButton("Tải lại", new Point(728, 4), new Size(64, 28), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            btnReload.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            btnReload.Click += delegate { if (!string.IsNullOrEmpty(_txtFilePath.Text)) LoadExcelFile(_txtFilePath.Text.Trim()); };
+
+            var lblSheet = new Label { Text = "Sheet:", AutoSize = true, Location = new Point(800, 9), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            _cmbSheet = new ComboBox { Location = new Point(844, 5), Width = 115, DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            _cmbSheet.SelectedIndexChanged += delegate
+            {
+                if (!_suppressGridEvents && File.Exists(_txtFilePath.Text.Trim()) && _cmbSheet.SelectedItem != null)
+                {
+                    LoadSheetData(_txtFilePath.Text.Trim(), _cmbSheet.SelectedItem.ToString());
+                }
+            };
+
+            fileBar.Width = 970;
+            fileBar.Controls.AddRange(new Control[] { lblFile, _txtFilePath, btnBrowse, btnLatest, btnReload, lblSheet, _cmbSheet });
+            root.Controls.Add(fileBar, 0, 0);
+
+            // Row 1: ERP settings + Check COPI06 button
+            var cfgBar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Padding = new Padding(6, 5, 6, 3)
+            };
+
+            _txtOrderType = new TextBox { Width = 48 };
+            _txtCustomerCode = new TextBox { Width = 58 };
+            _txtItemPrefix = new TextBox { Width = 36 };
+            _txtUnit = new TextBox { Width = 46 };
+            _cmbSpeed = new ComboBox { Width = 78, DropDownStyle = ComboBoxStyle.DropDownList };
+            _cmbSpeed.Items.AddRange(new object[] { "Chậm", "Chuẩn", "Nhanh" });
+
+            _chkAutoConfirm = new CheckBox
+            {
+                Text = "Tự động Xác nhận sau khi Lưu",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(180, 83, 9),
+                Margin = new Padding(12, 4, 8, 0)
+            };
+
+            EventHandler saveCfgHandler = delegate { SaveControlsIntoConfig(); };
+            _txtOrderType.Leave += saveCfgHandler;
+            _txtCustomerCode.Leave += saveCfgHandler;
+            _txtItemPrefix.Leave += delegate
+            {
+                SaveControlsIntoConfig();
+                ReapplyPrefixToLoadedLines();
+            };
+            _txtUnit.Leave += saveCfgHandler;
+            _cmbSpeed.SelectedIndexChanged += saveCfgHandler;
+            _chkAutoConfirm.CheckedChanged += saveCfgHandler;
+
+            var btnProbeErp = CreateButton("Kiểm tra cửa sổ COPI06", Point.Empty, new Size(165, 26), Color.FromArgb(238, 242, 255), Color.FromArgb(67, 56, 202));
+            btnProbeErp.Margin = new Padding(10, 0, 0, 0);
+            btnProbeErp.Click += delegate { RunProbeCopi06(); };
+
+            cfgBar.Controls.Add(MakeInlineLabel("Loại ĐĐH:"));
+            cfgBar.Controls.Add(_txtOrderType);
+            cfgBar.Controls.Add(MakeInlineLabel("Mã KH:"));
+            cfgBar.Controls.Add(_txtCustomerCode);
+            cfgBar.Controls.Add(MakeInlineLabel("Tiền tố SP:"));
+            cfgBar.Controls.Add(_txtItemPrefix);
+            cfgBar.Controls.Add(MakeInlineLabel("Đơn vị:"));
+            cfgBar.Controls.Add(_txtUnit);
+            cfgBar.Controls.Add(MakeInlineLabel("Tốc độ:"));
+            cfgBar.Controls.Add(_cmbSpeed);
+            cfgBar.Controls.Add(_chkAutoConfirm);
+            cfgBar.Controls.Add(btnProbeErp);
+            root.Controls.Add(cfgBar, 0, 1);
+
+            // Row 2: Quick selection bar + Summary label
+            var selBar = new Panel { Dock = DockStyle.Fill };
+            var btnSelNew = CreateButton("Chọn đơn mới (chưa có Mã ĐĐH)", new Point(0, 3), new Size(210, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            btnSelNew.Click += delegate { SelectLines(mode: "new"); };
+
+            var btnSelAll = CreateButton("Chọn tất cả", new Point(216, 3), new Size(90, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            btnSelAll.Click += delegate { SelectLines(mode: "all"); };
+
+            var btnSelNone = CreateButton("Bỏ chọn hết", new Point(312, 3), new Size(92, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            btnSelNone.Click += delegate { SelectLines(mode: "none"); };
+
+            var btnToggleHighlight = CreateButton("Tích chọn các dòng bôi đen", new Point(410, 3), new Size(180, 26), Color.FromArgb(241, 245, 249), Color.FromArgb(15, 23, 42));
+            btnToggleHighlight.Click += delegate { SelectHighlightedRowsOnly(); };
+
+            _lblSummary = new Label
+            {
+                Text = "Chưa nạp file Excel (có thể kéo-thả file .xlsx trực tiếp vào cửa sổ này).",
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleRight,
+                Location = new Point(596, 4),
+                Size = new Size(370, 24),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 118, 110)
+            };
+
+            selBar.Width = 970;
+            selBar.Controls.AddRange(new Control[] { btnSelNew, btnSelAll, btnSelNone, btnToggleHighlight, _lblSummary });
+            root.Controls.Add(selBar, 0, 2);
+
+            // Row 3: DataGridView
+            _grid = BuildGrid();
+            root.Controls.Add(_grid, 0, 3);
+
+            // Row 4: Action bar
+            var actBar = new Panel { Dock = DockStyle.Fill };
+            _btnStart = CreateButton("▶ BẮT ĐẦU NHẬP VÀO COPI06", new Point(0, 6), new Size(235, 34), Color.FromArgb(22, 163, 74), Color.White);
+            _btnStart.Font = new Font("Segoe UI", 9.75f, FontStyle.Bold);
+            _btnStart.Click += delegate { StartAutomationAsync(); };
+
+            _btnStop = CreateButton("■ DỪNG (ESC / F12)", new Point(243, 6), new Size(150, 34), Color.FromArgb(220, 38, 38), Color.White);
+            _btnStop.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            _btnStop.Enabled = false;
+            _btnStop.Click += delegate
+            {
+                _cancelRequested = true;
+                AppendLog("Đang gửi tín hiệu dừng khẩn cấp...");
+            };
+
+            _progressBar = new ProgressBar
+            {
+                Location = new Point(402, 11),
+                Size = new Size(165, 24),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+            };
+
+            _btnCopyClip = CreateButton("Copy cột Loại + Mã ĐĐH", new Point(576, 6), new Size(185, 34), Color.FromArgb(224, 242, 254), Color.FromArgb(3, 105, 161));
+            _btnCopyClip.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _btnCopyClip.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            _btnCopyClip.Click += delegate { CopyColumnsLMToClipboard(); };
+
+            _btnWriteExcel = CreateButton("Ghi Mã ĐĐH vào file Excel", new Point(768, 6), new Size(200, 34), Color.FromArgb(30, 64, 175), Color.White);
+            _btnWriteExcel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            _btnWriteExcel.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+            _btnWriteExcel.Click += delegate { WriteAssignedOrderNosBackToExcel(); };
+
+            actBar.Width = 970;
+            actBar.Controls.AddRange(new Control[] { _btnStart, _btnStop, _progressBar, _btnCopyClip, _btnWriteExcel });
+            root.Controls.Add(actBar, 0, 4);
+
+            Controls.Add(root);
+        }
+
+        private DataGridView BuildGrid()
+        {
+            var g = new DataGridView
+            {
+                Dock = DockStyle.Fill,
+                BackgroundColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                AllowUserToAddRows = false,
+                AllowUserToDeleteRows = false,
+                AllowUserToResizeRows = false,
+                RowHeadersVisible = false,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                AutoGenerateColumns = false,
+                ColumnHeadersHeight = 30
+            };
+
+            // Enable DoubleBuffered to eliminate flicker on large sheets
+            PropertyInfo dbProp = typeof(DataGridView).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (dbProp != null) dbProp.SetValue(g, true, null);
+
+            g.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
+            g.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+            g.EnableHeadersVisualStyles = false;
+
+            g.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Selected", HeaderText = "Nhập", Width = 46, ReadOnly = false });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "ExcelRow", HeaderText = "Dòng", Width = 48, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "OrderDate", HeaderText = "Ngày CT", Width = 86, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "CustomerPo", HeaderText = "Số ĐH của KH (PO)", Width = 145, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "ErpItemCode", HeaderText = "Mã SP ERP", Width = 118, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "CustomerName", HeaderText = "Khách hàng", Width = 105, ReadOnly = true });
+
+            var colQty = new DataGridViewTextBoxColumn { Name = "QuantityPcs", HeaderText = "SL đặt (pcs)", Width = 96, ReadOnly = true };
+            colQty.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            g.Columns.Add(colQty);
+
+            var colKg = new DataGridViewTextBoxColumn { Name = "WeightKg", HeaderText = "TL (KG)", Width = 72, ReadOnly = true };
+            colKg.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            g.Columns.Add(colKg);
+
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "DeliveryDate", HeaderText = "Ngày giao", Width = 86, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "ErpOrderNo", HeaderText = "Mã ĐĐH ERP", Width = 108, ReadOnly = true });
+            g.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "Trạng thái / Kiểm tra", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 170, ReadOnly = true });
+
+            g.CurrentCellDirtyStateChanged += delegate
+            {
+                if (g.IsCurrentCellDirty) g.CommitEdit(DataGridViewDataErrorContexts.Commit);
+            };
+            g.CellValueChanged += OnGridCellValueChanged;
+
+            return g;
+        }
+
+        private void OnGridCellValueChanged(object sender, DataGridViewCellEventArgs e)
+        {
+            if (_suppressGridEvents || e.RowIndex < 0 || e.RowIndex >= _lines.Count) return;
+            if (e.ColumnIndex == 0)
+            {
+                object val = _grid.Rows[e.RowIndex].Cells[0].Value;
+                bool isChecked = val is bool && (bool)val;
+                if (_lines[e.RowIndex].HasBlockingError && isChecked)
+                {
+                    _suppressGridEvents = true;
+                    _grid.Rows[e.RowIndex].Cells[0].Value = false;
+                    _suppressGridEvents = false;
+                    MessageBox.Show("Dòng này đang thiếu dữ liệu bắt buộc (" + _lines[e.RowIndex].ValidationWarning + ") nên không thể tích nhập.",
+                        "Cảnh báo dữ liệu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                _lines[e.RowIndex].Selected = isChecked;
+                UpdateSummaryLabel();
+            }
+        }
+
+        public void LoadExcelFile(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath))
+            {
+                MessageBox.Show("Không tìm thấy file Excel:\r\n" + filePath, "Lỗi mở file", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            try
+            {
+                SaveControlsIntoConfig();
+                _txtFilePath.Text = filePath;
+                _config.LastOpenedExcelPath = filePath;
+                _config.Save(_configPath);
+
+                List<string> sheets = XlsxWorkbook.GetSheetNames(filePath);
+                _suppressGridEvents = true;
+                _cmbSheet.Items.Clear();
+                foreach (string s in sheets) _cmbSheet.Items.Add(s);
+                if (_cmbSheet.Items.Count > 0) _cmbSheet.SelectedIndex = 0;
+                _suppressGridEvents = false;
+
+                if (sheets.Count > 0)
+                {
+                    LoadSheetData(filePath, sheets[0]);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppendLog("[LỖI ĐỌC EXCEL] " + ex.Message);
+                MessageBox.Show("Không đọc được file Excel:\r\n" + ex.Message, "Lỗi Excel", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void LoadSheetData(string filePath, string sheetName)
+        {
+            XlsxSheetData sheetData = XlsxWorkbook.ReadSheet(filePath, sheetName);
+            _lines = Copi06OrderParser.ParseSheet(sheetData, _config);
+            PopulateGridFromLines();
+
+            int newCount = _lines.Count(l => l.Selected);
+            int existCount = _lines.Count(l => !string.IsNullOrEmpty(l.ExistingErpOrderNo));
+            AppendLog(string.Format("Đã nạp file [{0}] (Sheet: {1}) -> Tổng {2} dòng ({3} dòng mới chờ nhập, {4} dòng đã có Mã ĐĐH).",
+                Path.GetFileName(filePath), sheetName, _lines.Count, newCount, existCount));
+        }
+
+        private void PopulateGridFromLines()
+        {
+            _suppressGridEvents = true;
+            _grid.Rows.Clear();
+
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                Copi06OrderLine l = _lines[i];
+                int idx = _grid.Rows.Add(
+                    l.Selected,
+                    "#" + l.ExcelRow.ToString(CultureInfo.InvariantCulture),
+                    l.OrderDateErp,
+                    l.CustomerPo,
+                    l.ErpItemCode,
+                    l.CustomerName,
+                    l.QuantityPcs.ToString("N0", CultureInfo.InvariantCulture),
+                    l.ExpectedWeightKg.HasValue ? l.ExpectedWeightKg.Value.ToString("N1", CultureInfo.InvariantCulture) : "",
+                    l.DeliveryDateErp,
+                    l.GetEffectiveErpOrderNo(),
+                    l.RunStatus
+                );
+                ApplyRowColor(_grid.Rows[idx], l);
+            }
+
+            _suppressGridEvents = false;
+            UpdateSummaryLabel();
+        }
+
+        private void RefreshGridStatusOnly()
+        {
+            _suppressGridEvents = true;
+            for (int i = 0; i < _lines.Count && i < _grid.Rows.Count; i++)
+            {
+                Copi06OrderLine l = _lines[i];
+                DataGridViewRow row = _grid.Rows[i];
+                row.Cells[0].Value = l.Selected;
+                row.Cells[4].Value = l.ErpItemCode;
+                row.Cells[9].Value = l.GetEffectiveErpOrderNo();
+                row.Cells[10].Value = l.RunStatus;
+                ApplyRowColor(row, l);
+            }
+            _suppressGridEvents = false;
+            UpdateSummaryLabel();
+        }
+
+        private static void ApplyRowColor(DataGridViewRow row, Copi06OrderLine line)
+        {
+            if (line.HasBlockingError || (line.RunStatus != null && line.RunStatus.StartsWith("Lỗi")) || (line.RunStatus != null && line.RunStatus.StartsWith("Dừng:")))
+            {
+                row.DefaultCellStyle.BackColor = Color.FromArgb(254, 226, 226);
+                row.DefaultCellStyle.ForeColor = Color.FromArgb(153, 27, 27);
+            }
+            else if (!string.IsNullOrEmpty(line.AssignedErpOrderNo))
+            {
+                row.DefaultCellStyle.BackColor = Color.FromArgb(220, 252, 231);
+                row.DefaultCellStyle.ForeColor = Color.FromArgb(22, 101, 52);
+            }
+            else if (!string.IsNullOrEmpty(line.ExistingErpOrderNo))
+            {
+                row.DefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
+                row.DefaultCellStyle.ForeColor = Color.FromArgb(100, 116, 139);
+            }
+            else if (!string.IsNullOrEmpty(line.ValidationWarning))
+            {
+                row.DefaultCellStyle.BackColor = Color.FromArgb(254, 249, 195);
+                row.DefaultCellStyle.ForeColor = Color.FromArgb(133, 77, 14);
+            }
+            else
+            {
+                row.DefaultCellStyle.BackColor = Color.White;
+                row.DefaultCellStyle.ForeColor = Color.FromArgb(15, 23, 42);
+            }
+        }
+
+        private void UpdateSummaryLabel()
+        {
+            List<Copi06OrderBatch> batches = Copi06OrderParser.BuildBatches(_lines, _config);
+            int lineCount = batches.Sum(b => b.Lines.Count);
+            decimal totalQty = batches.Sum(b => b.TotalQuantityPcs);
+            _lblSummary.Text = string.Format("Đang chọn: {0} đơn ERP ({1} dòng) — Tổng SL: {2:N0} pcs",
+                batches.Count, lineCount, totalQty);
+        }
+
+        private void SelectLines(string mode)
+        {
+            if (_isRunning) return;
+            foreach (Copi06OrderLine l in _lines)
+            {
+                if (l.HasBlockingError)
+                {
+                    l.Selected = false;
+                    continue;
+                }
+                if (mode == "all") l.Selected = true;
+                else if (mode == "none") l.Selected = false;
+                else if (mode == "new") l.Selected = string.IsNullOrEmpty(l.GetEffectiveErpOrderNo());
+            }
+            RefreshGridStatusOnly();
+        }
+
+        private void SelectHighlightedRowsOnly()
+        {
+            if (_isRunning || _grid.SelectedRows.Count == 0) return;
+            var indices = new HashSet<int>();
+            foreach (DataGridViewRow r in _grid.SelectedRows) indices.Add(r.Index);
+
+            for (int i = 0; i < _lines.Count; i++)
+            {
+                _lines[i].Selected = !_lines[i].HasBlockingError && indices.Contains(i);
+            }
+            RefreshGridStatusOnly();
+        }
+
+        private void ReapplyPrefixToLoadedLines()
+        {
+            if (_lines == null || _lines.Count == 0) return;
+            foreach (Copi06OrderLine l in _lines)
+            {
+                l.ErpItemCode = Copi06OrderParser.ApplyItemPrefix(l.RawItemCode, _config.ItemPrefix);
+            }
+            RefreshGridStatusOnly();
+        }
+
+        private void BrowseExcelFile()
+        {
+            using (var ofd = new OpenFileDialog())
+            {
+                ofd.Title = "Chọn file Excel Bảng sắp xếp đơn hàng kinh doanh (.xlsx)";
+                ofd.Filter = "Excel Workbook (*.xlsx)|*.xlsx";
+                if (!string.IsNullOrEmpty(_config.LastOpenedExcelPath) && Directory.Exists(Path.GetDirectoryName(_config.LastOpenedExcelPath)))
+                {
+                    ofd.InitialDirectory = Path.GetDirectoryName(_config.LastOpenedExcelPath);
+                }
+                else if (Directory.Exists(_config.DefaultOrdersFolder))
+                {
+                    ofd.InitialDirectory = _config.DefaultOrdersFolder;
+                }
+
+                if (ofd.ShowDialog(this) == DialogResult.OK)
+                {
+                    LoadExcelFile(ofd.FileName);
+                }
+            }
+        }
+
+        private void OpenLatestDailyOrderFile()
+        {
+            try
+            {
+                string rootFolder = _config.DefaultOrdersFolder;
+                if (string.IsNullOrEmpty(rootFolder) || !Directory.Exists(rootFolder))
+                {
+                    MessageBox.Show("Không truy cập được thư mục mặc định:\r\n" + rootFolder + "\r\nBạn vui lòng bấm 'Chọn file...' nhé.",
+                        "Không tìm thấy thư mục", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                FileInfo newest = new DirectoryInfo(rootFolder)
+                    .GetFiles("*.xlsx", SearchOption.AllDirectories)
+                    .Where(f => !f.Name.StartsWith("~$"))
+                    .OrderByDescending(f => f.LastWriteTimeUtc)
+                    .FirstOrDefault();
+
+                if (newest == null)
+                {
+                    MessageBox.Show("Không tìm thấy file .xlsx nào trong:\r\n" + rootFolder, "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                LoadExcelFile(newest.FullName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Lỗi khi tìm file mới nhất:\r\n" + ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void RunProbeCopi06()
+        {
+            string msg = Copi06Win32Adapter.ProbeConnectionDiagnostic();
+            AppendLog("[KIỂM TRA COPI06] " + msg.Replace("\r\n", " | "));
+            MessageBox.Show(this, msg, "Kiểm tra kết nối cửa sổ COPI06", MessageBoxButtons.OK,
+                msg.StartsWith("KẾT NỐI COPI06 THÀNH CÔNG") ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+
+        private void StartAutomationAsync()
+        {
+            if (_isRunning) return;
+            SaveControlsIntoConfig();
+
+            List<Copi06OrderBatch> batches = Copi06OrderParser.BuildBatches(_lines, _config);
+            if (batches.Count == 0)
+            {
+                MessageBox.Show(this,
+                    "Chưa có dòng đơn hàng nào được tích chọn để nhập!\r\n(Lưu ý: Các dòng đã có sẵn Mã ĐĐH ở cột M được tự động bỏ tích để tránh nhập trùng — nếu bạn muốn chạy lại dòng nào hãy tích vào ô 'Nhập' của dòng đó).",
+                    "Chưa chọn dòng nhập", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            // Warn if any selected line already had an ExistingErpOrderNo
+            int alreadyHasCode = batches.Sum(b => b.Lines.Count(l => !string.IsNullOrEmpty(l.ExistingErpOrderNo)));
+            if (alreadyHasCode > 0)
+            {
+                DialogResult dr = MessageBox.Show(this,
+                    string.Format("Có {0} dòng bạn đang tích chọn ĐÃ CÓ SẴN Mã ĐĐH trong file Excel.\r\nBạn có chắc chắn muốn tạo đơn mới trên ERP cho các dòng này không?", alreadyHasCode),
+                    "Xác nhận nhập lại dòng đã có mã", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (dr != DialogResult.Yes) return;
+            }
+
+            _isRunning = true;
+            _cancelRequested = false;
+            SetRunningUiState(true);
+            _progressBar.Minimum = 0;
+            _progressBar.Maximum = Math.Max(1, batches.Sum(b => b.Lines.Count));
+            _progressBar.Value = 0;
+
+            string srcFile = _txtFilePath.Text.Trim();
+            AppConfig runCfg = AppConfig.Load(_configPath);
+
+            var worker = new Thread(delegate()
+            {
+                List<Copi06BatchResult> results = null;
+                try
+                {
+                    var adapter = new Copi06Win32Adapter(runCfg, delegate { return _cancelRequested; });
+                    var runner = new Copi06AutomationRunner(adapter, _auditLogDir);
+                    results = runner.RunBatches(
+                        batches,
+                        runCfg,
+                        srcFile,
+                        delegate(string logLine) { SafeUiInvoke(delegate { AppendLog(logLine); RefreshGridStatusOnly(); }); },
+                        delegate(int done, int total)
+                        {
+                            SafeUiInvoke(delegate
+                            {
+                                _progressBar.Maximum = Math.Max(1, total);
+                                _progressBar.Value = Math.Min(done, _progressBar.Maximum);
+                            });
+                        });
+                }
+                finally
+                {
+                    SafeUiInvoke(delegate
+                    {
+                        _isRunning = false;
+                        SetRunningUiState(false);
+                        RefreshGridStatusOnly();
+                        OnBatchesFinished(results);
+                    });
+                }
+            });
+            worker.IsBackground = true;
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+        }
+
+        private void OnBatchesFinished(List<Copi06BatchResult> results)
+        {
+            Form parentForm = FindForm();
+            if (parentForm != null)
+            {
+                parentForm.Activate();
+            }
+
+            if (results == null || results.Count == 0) return;
+
+            int okCount = results.Count(r => r.Success);
+            Copi06BatchResult failed = results.FirstOrDefault(r => !r.Success);
+
+            if (failed == null)
+            {
+                SystemSounds.Asterisk.Play();
+                string codes = string.Join(", ", results.Select(r => r.GeneratedErpOrderNo).ToArray());
+                MessageBox.Show(this,
+                    string.Format("ĐÃ NHẬP THÀNH CÔNG {0}/{1} ĐƠN HÀNG VÀO COPI06!\r\n\r\nMã ĐĐH ERP mới tạo: {2}\r\n\r\nBạn có thể bấm 'Copy cột Loại + Mã ĐĐH' để dán vào WPS Office hoặc bấm 'Ghi Mã ĐĐH vào file Excel'.",
+                        okCount, results.Count, codes),
+                    "Hoàn tất nhập COPI06", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else
+            {
+                SystemSounds.Exclamation.Play();
+                MessageBox.Show(this,
+                    string.Format("Đã hoàn tất {0} đơn; tạm dừng tại PO [{1}]:\r\n\r\n{2}",
+                        okCount, failed.Batch != null ? failed.Batch.CustomerPo : "", failed.ErrorMessage),
+                    failed.Cancelled ? "Đã dừng theo yêu cầu" : "Tạm dừng an toàn để kiểm tra",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void CopyColumnsLMToClipboard()
+        {
+            if (_lines == null || _lines.Count == 0) return;
+            SaveControlsIntoConfig();
+            string clip = Copi06OrderParser.BuildColumnsLMClipboardText(_lines, _config.DefaultOrderType);
+            if (string.IsNullOrEmpty(clip)) return;
+
+            Clipboard.SetText(clip);
+            int firstRow = _lines.Min(l => l.ExcelRow);
+            AppendLog(string.Format("Đã copy cột L..M (từ dòng #{0}) vào Clipboard -> Mở WPS Office chọn ô L{0} và nhấn Ctrl+V để dán!", firstRow));
+            MessageBox.Show(this,
+                string.Format("Đã copy dữ liệu 2 cột [Loại ĐĐH | Mã ĐĐH] vào bộ nhớ tạm!\r\n\r\nBạn chỉ cần chuyển sang WPS Office, click vào ô L{0} và nhấn Ctrl+V.", firstRow),
+                "Đã Copy Mã ĐĐH", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void WriteAssignedOrderNosBackToExcel()
+        {
+            string filePath = _txtFilePath.Text.Trim();
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+
+            SaveControlsIntoConfig();
+            List<XlsxCellUpdate> updates = Copi06OrderParser.BuildExcelWriteUpdates(_lines, _config.DefaultOrderType);
+            if (updates.Count == 0)
+            {
+                MessageBox.Show(this, "Chưa có Mã ĐĐH mới nào phát sinh trong phiên này để ghi vào file Excel.",
+                    "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string sheetName = _cmbSheet.SelectedItem != null ? _cmbSheet.SelectedItem.ToString() : null;
+            try
+            {
+                XlsxWorkbook.WriteCells(filePath, sheetName, updates);
+                foreach (Copi06OrderLine l in _lines)
+                {
+                    if (!string.IsNullOrEmpty(l.AssignedErpOrderNo))
+                    {
+                        l.ExistingOrderType = l.GetEffectiveOrderType(_config.DefaultOrderType);
+                        l.ExistingErpOrderNo = l.AssignedErpOrderNo;
+                    }
+                }
+                AppendLog(string.Format("Đã ghi trực tiếp {0} ô (cột Loại ĐĐH & Mã ĐĐH) vào file [{1}] thành công!", updates.Count, Path.GetFileName(filePath)));
+                MessageBox.Show(this, "Đã ghi cột Loại ĐĐH (cột L) và Mã ĐĐH (cột M) vào file Excel thành công!",
+                    "Ghi Excel thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (IOException)
+            {
+                DialogResult dr = MessageBox.Show(this,
+                    "File Excel hiện đang mở trên WPS Office / Excel nên Windows khóa quyền ghi trực tiếp.\r\n\r\n" +
+                    "• Bấm [Yes] để Copy ngay 2 cột Loại ĐĐH + Mã ĐĐH rồi bạn sang WPS nhấn Ctrl+V tại ô L5 (nhanh nhất, không cần đóng WPS).\r\n" +
+                    "• Hoặc đóng file trên WPS rồi bấm 'Ghi Mã ĐĐH vào file Excel' lại.",
+                    "File đang mở trên WPS Office", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                if (dr == DialogResult.Yes)
+                {
+                    CopyColumnsLMToClipboard();
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Lỗi khi ghi file Excel:\r\n" + ex.Message, "Lỗi ghi file", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void SetRunningUiState(bool running)
+        {
+            _btnStart.Enabled = !running;
+            _btnStop.Enabled = running;
+            _btnWriteExcel.Enabled = !running;
+        }
+
+        private void LoadConfigIntoControls()
+        {
+            _suppressGridEvents = true;
+            _txtOrderType.Text = _config.DefaultOrderType;
+            _txtCustomerCode.Text = _config.DefaultCustomerCode;
+            _txtItemPrefix.Text = _config.ItemPrefix;
+            _txtUnit.Text = _config.TargetUnit;
+            _chkAutoConfirm.Checked = _config.AutoConfirmAfterSave;
+            int idx = _cmbSpeed.Items.IndexOf(_config.SpeedProfile ?? "Chuẩn");
+            _cmbSpeed.SelectedIndex = idx >= 0 ? idx : 1;
+            if (!string.IsNullOrEmpty(_config.LastOpenedExcelPath))
+            {
+                _txtFilePath.Text = _config.LastOpenedExcelPath;
+            }
+            _suppressGridEvents = false;
+        }
+
+        private void SaveControlsIntoConfig()
+        {
+            if (_suppressGridEvents) return;
+            _config.DefaultOrderType = string.IsNullOrEmpty(_txtOrderType.Text.Trim()) ? "2201" : _txtOrderType.Text.Trim();
+            _config.DefaultCustomerCode = string.IsNullOrEmpty(_txtCustomerCode.Text.Trim()) ? "YW01" : _txtCustomerCode.Text.Trim();
+            _config.ItemPrefix = _txtItemPrefix.Text.Trim();
+            _config.TargetUnit = string.IsNullOrEmpty(_txtUnit.Text.Trim()) ? "PCS" : _txtUnit.Text.Trim();
+            _config.AutoConfirmAfterSave = _chkAutoConfirm.Checked;
+            if (_cmbSpeed.SelectedItem != null) _config.SpeedProfile = _cmbSpeed.SelectedItem.ToString();
+            _config.Save(_configPath);
+        }
+
+        private void OnViewDragEnter(object sender, DragEventArgs e)
+        {
+            if (e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop))
+                e.Effect = DragDropEffects.Copy;
+        }
+
+        private void OnViewDragDrop(object sender, DragEventArgs e)
+        {
+            if (_isRunning || e.Data == null) return;
+            string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (files != null && files.Length > 0 && files[0].EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            {
+                LoadExcelFile(files[0]);
+            }
+        }
+
+        private void SafeUiInvoke(Action action)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(action); } catch { }
+            }
+            else
+            {
+                action();
+            }
+        }
+
+        private void AppendLog(string message)
+        {
+            if (_log != null) _log(message);
+        }
+
+        private static Label MakeInlineLabel(string text)
+        {
+            return new Label
+            {
+                Text = text,
+                AutoSize = true,
+                Margin = new Padding(6, 5, 2, 0),
+                ForeColor = Color.FromArgb(51, 65, 85)
+            };
+        }
+
+        private static Button CreateButton(string text, Point location, Size size, Color backColor, Color foreColor)
+        {
+            var btn = new Button
+            {
+                Text = text,
+                Location = location,
+                Size = size,
+                BackColor = backColor,
+                ForeColor = foreColor,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            return btn;
+        }
+    }
+}
