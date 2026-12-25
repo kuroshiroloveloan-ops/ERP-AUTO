@@ -144,5 +144,69 @@ namespace VonmaxErp.Tests
             }, "SleepWithCancelCheck aborts mid-sleep");
             Assert.True(sw.ElapsedMilliseconds < 120, "Aborted within < 120ms instead of waiting 500ms");
         }
+
+        [Fact]
+        public void Copi06UnitEnforcement_HandlesDirectEntryF2RowFallbackPricingUnitCorrectionAndHardReadBackStop()
+        {
+            // Scenario A: Already matches expected unit ("KG" on ĐV tính giá) -> 0 direct writes, 0 F2 lookups
+            int directCalls = 0;
+            int f2Calls = 0;
+            string resA = Copi06Win32Adapter.EnforceUnitValueWithReadBack(
+                "KG", "KG", "ĐV tính giá", "4-769311",
+                delegate { directCalls++; return "KG"; },
+                delegate(int rowIdx) { f2Calls++; return "KG"; });
+            Assert.Equal("KG", resA, "Already matching unit returns immediately");
+            Assert.Equal(0, directCalls, "Zero direct writes when unit already matches");
+            Assert.Equal(0, f2Calls, "Zero F2 lookups when unit already matches");
+
+            // Scenario B: Starts as "KG", direct typing "PCS" + Enter commits and reads back "PCS"
+            directCalls = 0;
+            f2Calls = 0;
+            string resB = Copi06Win32Adapter.EnforceUnitValueWithReadBack(
+                "KG", "PCS", "Đơn vị", "4-769311",
+                delegate { directCalls++; return "PCS"; },
+                delegate(int rowIdx) { f2Calls++; return "PCS"; });
+            Assert.Equal("PCS", resB, "Direct entry verified PCS");
+            Assert.Equal(1, directCalls, "1 direct write");
+            Assert.Equal(0, f2Calls, "No F2 popup needed when direct entry verified");
+
+            // Scenario C: Direct typing stays "KG", F2 Row 0 is ALSO "KG", F2 Row 1 (VK_DOWN -> PCS) commits and reads back "PCS"
+            var triedRows = new List<int>();
+            string resC = Copi06Win32Adapter.EnforceUnitValueWithReadBack(
+                "KG", "PCS", "Đơn vị", "4-769311",
+                delegate { return "KG"; },
+                delegate(int rowIdx)
+                {
+                    triedRows.Add(rowIdx);
+                    return rowIdx == 0 ? "KG" : "PCS";
+                });
+            Assert.Equal("PCS", resC, "Fell back to F2 Row 1 when Row 0 was KG");
+            Assert.Equal(2, triedRows.Count, "Tried F2 Row 0 then Row 1");
+            Assert.Equal(0, triedRows[0], "First F2 attempt was Row 0");
+            Assert.Equal(1, triedRows[1], "Second F2 attempt stepped down to Row 1");
+
+            // Scenario D: ĐV tính giá deviated to "PCS" -> corrected back to "KG"
+            string resD = Copi06Win32Adapter.EnforceUnitValueWithReadBack(
+                "PCS", "KG", "ĐV tính giá", "4-721527",
+                delegate { return "PCS"; },
+                delegate(int rowIdx) { return rowIdx == 0 ? "KG" : "PCS"; });
+            Assert.Equal("KG", resD, "Deviated ĐV tính giá corrected back to KG");
+
+            // Scenario E: Direct typing rejected with uncommitted "" -> falls back to F2 Row 2 (3rd unit in list)
+            string resE = Copi06Win32Adapter.EnforceUnitValueWithReadBack(
+                "KG", "PCS", "Đơn vị", "4-769311",
+                delegate { return ""; },
+                delegate(int rowIdx) { return rowIdx == 2 ? "PCS" : "KG"; });
+            Assert.Equal("PCS", resE, "Uncommitted direct buffer falls back through F2 rows up to Row 2/3");
+
+            // Scenario F: Item lacks PCS conversion in ERP (all attempts still read back "KG") -> MUST throw safety stop!
+            Assert.Throws<InvalidOperationException>(delegate
+            {
+                Copi06Win32Adapter.EnforceUnitValueWithReadBack(
+                    "KG", "PCS", "Đơn vị", "4-999999",
+                    delegate { return "KG"; },
+                    delegate(int rowIdx) { return "KG"; });
+            }, "Must stop safely before saving if unit read-back still mismatches");
+        }
     }
 }

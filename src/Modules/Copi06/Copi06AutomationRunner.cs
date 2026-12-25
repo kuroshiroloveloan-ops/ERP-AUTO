@@ -36,6 +36,7 @@ namespace VonmaxErp.Modules.Copi06
             if (batches == null || batches.Count == 0) return results;
 
             string targetUnit = string.IsNullOrEmpty(config.TargetUnit) ? "PCS" : config.TargetUnit.Trim();
+            string targetPricingUnit = string.IsNullOrEmpty(config.TargetPricingUnit) ? "KG" : config.TargetPricingUnit.Trim();
             int totalLinesAll = 0;
             foreach (Copi06OrderBatch b in batches) totalLinesAll += b.Lines.Count;
             int completedLines = 0;
@@ -90,12 +91,12 @@ namespace VonmaxErp.Modules.Copi06
                         line.RunStatus = "Đang nhập lên ERP...";
                         cumulativeQty += line.QuantityPcs;
 
-                        _ui.EnterGridLine(i, line, targetUnit, cumulativeQty);
+                        _ui.EnterGridLine(i, line, targetUnit, targetPricingUnit, cumulativeQty);
                         completedLines++;
                         if (progressCallback != null) progressCallback(completedLines, totalLinesAll);
 
-                        Log(logCallback, string.Format("  -> Dòng {0}/{1} (Excel #{2}): Mã SP={3}, SL={4:N0} {5}, Ngày giao={6}",
-                            i + 1, batch.Lines.Count, line.ExcelRow, line.ErpItemCode, line.QuantityPcs, targetUnit, line.DeliveryDateErp));
+                        Log(logCallback, string.Format("  -> Dòng {0}/{1} (Excel #{2}): Mã SP={3}, SL={4:N0} {5} (ĐV giá={6}), Ngày giao={7}",
+                            i + 1, batch.Lines.Count, line.ExcelRow, line.ErpItemCode, line.QuantityPcs, targetUnit, targetPricingUnit, line.DeliveryDateErp));
                     }
 
                     _ui.CheckCancelOrThrow();

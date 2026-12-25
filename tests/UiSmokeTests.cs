@@ -20,7 +20,10 @@ namespace VonmaxErp.Tests
             try
             {
                 string cfgPath = Path.Combine(tempDir, "config.json");
+                File.WriteAllText(cfgPath, "{\"DefaultOrderType\":\"2201\",\"TargetUnit\":\"PCS\",\"RuleSchemaVersion\":2}");
                 AppConfig cfg = AppConfig.Load(cfgPath);
+                Assert.Equal("PCS", cfg.TargetUnit, "Default Đơn vị is PCS");
+                Assert.Equal("KG", cfg.TargetPricingUnit, "Default ĐV tính giá upgraded to KG");
                 var copi06 = new Copi06Module(tempDir);
                 var copi08 = new Copi08PlaceholderModule();
                 var modules = new List<IErpModule> { copi06, copi08 };
@@ -33,6 +36,7 @@ namespace VonmaxErp.Tests
 
                     Copi06ModuleView view = copi06.ActiveView;
                     Assert.True(view != null, "Copi06ModuleView instantiated");
+                    Assert.True(view.IsConfigToolbarFullyVisible(), "All toolbar controls including ĐV=PCS, ĐV giá=KG and Kiểm tra COPI06 fit without clipping");
                     view.LoadExcelFile(Real23DecXlsx);
                     Assert.Equal(9, view.LoadedLineCount, "9 lines loaded into DataGridView from 23.Dec.xlsx");
 

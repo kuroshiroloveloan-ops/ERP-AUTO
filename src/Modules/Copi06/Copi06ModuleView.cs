@@ -54,6 +54,7 @@ namespace VonmaxErp.Modules.Copi06
         private TextBox _txtCustomerCode;
         private TextBox _txtItemPrefix;
         private TextBox _txtUnit;
+        private TextBox _txtPricingUnit;
         private ComboBox _cmbSpeed;
         private CheckBox _chkAutoConfirm;
         private ComboBox _cmbCustomerFilter;
@@ -149,24 +150,25 @@ namespace VonmaxErp.Modules.Copi06
                 WrapContents = false,
                 BackColor = Color.White,
                 BorderStyle = BorderStyle.FixedSingle,
-                Padding = new Padding(6, 5, 6, 3)
+                Padding = new Padding(4, 4, 4, 2)
             };
             var cfgBar = _cfgBar;
 
-            _txtOrderType = new TextBox { Width = 42 };
-            _txtCustomerCode = new TextBox { Width = 48 };
-            _txtItemPrefix = new TextBox { Width = 32 };
-            _txtUnit = new TextBox { Width = 40 };
-            _cmbSpeed = new ComboBox { Width = 68, DropDownStyle = ComboBoxStyle.DropDownList };
+            _txtOrderType = new TextBox { Width = 36, Margin = new Padding(1, 2, 2, 0) };
+            _txtCustomerCode = new TextBox { Width = 42, Margin = new Padding(1, 2, 2, 0) };
+            _txtItemPrefix = new TextBox { Width = 28, Margin = new Padding(1, 2, 2, 0) };
+            _txtUnit = new TextBox { Width = 36, Margin = new Padding(1, 2, 2, 0) };
+            _txtPricingUnit = new TextBox { Width = 34, Margin = new Padding(1, 2, 2, 0) };
+            _cmbSpeed = new ComboBox { Width = 62, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(1, 2, 2, 0) };
             _cmbSpeed.Items.AddRange(new object[] { "Chậm", "Chuẩn", "Nhanh" });
 
             _chkAutoConfirm = new CheckBox
             {
                 Text = "Tự Xác nhận",
                 AutoSize = true,
-                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(180, 83, 9),
-                Margin = new Padding(4, 4, 2, 0)
+                Margin = new Padding(3, 4, 2, 0)
             };
 
             EventHandler saveCfgHandler = delegate { SaveControlsIntoConfig(); };
@@ -178,21 +180,23 @@ namespace VonmaxErp.Modules.Copi06
                 ReapplyRulesAndRefreshGrid();
             };
             _txtUnit.Leave += saveCfgHandler;
+            _txtPricingUnit.Leave += saveCfgHandler;
             _cmbSpeed.SelectedIndexChanged += saveCfgHandler;
             _chkAutoConfirm.CheckedChanged += saveCfgHandler;
 
-            var btnRules = CreateButton("Quy tắc KH & Mã ĐB", Point.Empty, new Size(146, 26), Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14));
-            btnRules.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
-            btnRules.Margin = new Padding(4, 0, 0, 0);
+            var btnRules = CreateButton("Quy tắc KH & Mã ĐB", Point.Empty, new Size(132, 25), Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14));
+            btnRules.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            btnRules.Margin = new Padding(3, 0, 0, 0);
             btnRules.Click += delegate { OpenItemRulesManager(); };
 
-            var btnAddSpecial = CreateButton("+ Mã đặc biệt", Point.Empty, new Size(98, 26), Color.FromArgb(220, 252, 231), Color.FromArgb(22, 101, 52));
-            btnAddSpecial.Font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
-            btnAddSpecial.Margin = new Padding(4, 0, 0, 0);
+            var btnAddSpecial = CreateButton("+ Mã đặc biệt", Point.Empty, new Size(88, 25), Color.FromArgb(220, 252, 231), Color.FromArgb(22, 101, 52));
+            btnAddSpecial.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            btnAddSpecial.Margin = new Padding(3, 0, 0, 0);
             btnAddSpecial.Click += delegate { OpenQuickSpecialItemForSelectedOrBlank(); };
 
-            var btnProbeErp = CreateButton("Kiểm tra COPI06", Point.Empty, new Size(116, 26), Color.FromArgb(238, 242, 255), Color.FromArgb(67, 56, 202));
-            btnProbeErp.Margin = new Padding(4, 0, 0, 0);
+            var btnProbeErp = CreateButton("Kiểm tra COPI06", Point.Empty, new Size(104, 25), Color.FromArgb(238, 242, 255), Color.FromArgb(67, 56, 202));
+            btnProbeErp.Font = new Font("Segoe UI", 8.5f, FontStyle.Regular);
+            btnProbeErp.Margin = new Padding(3, 0, 0, 0);
             btnProbeErp.Click += delegate { RunProbeCopi06(); };
 
             cfgBar.Controls.Add(MakeInlineLabel("Loại:"));
@@ -203,6 +207,8 @@ namespace VonmaxErp.Modules.Copi06
             cfgBar.Controls.Add(_txtItemPrefix);
             cfgBar.Controls.Add(MakeInlineLabel("ĐV:"));
             cfgBar.Controls.Add(_txtUnit);
+            cfgBar.Controls.Add(MakeInlineLabel("ĐV giá:"));
+            cfgBar.Controls.Add(_txtPricingUnit);
             cfgBar.Controls.Add(MakeInlineLabel("Tốc độ:"));
             cfgBar.Controls.Add(_cmbSpeed);
             cfgBar.Controls.Add(_chkAutoConfirm);
@@ -614,6 +620,21 @@ namespace VonmaxErp.Modules.Copi06
                 _lines[i].Selected = !_lines[i].HasBlockingError && indices.Contains(i);
             }
             RefreshGridStatusOnly();
+        }
+
+        public bool IsConfigToolbarFullyVisible()
+        {
+            if (_cfgBar == null || _cfgBar.Controls.Count == 0) return false;
+            PerformLayout();
+            _cfgBar.PerformLayout();
+            foreach (Control c in _cfgBar.Controls)
+            {
+                if (c.Right > _cfgBar.ClientSize.Width || c.Bottom > _cfgBar.ClientSize.Height)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         public string GetDisplayedErpItemCode(int rowIndex)
@@ -1037,6 +1058,7 @@ namespace VonmaxErp.Modules.Copi06
             _txtCustomerCode.Text = _config.DefaultCustomerCode;
             _txtItemPrefix.Text = _config.ItemPrefix;
             _txtUnit.Text = _config.TargetUnit;
+            _txtPricingUnit.Text = _config.TargetPricingUnit;
             _chkAutoConfirm.Checked = _config.AutoConfirmAfterSave;
             int idx = _cmbSpeed.Items.IndexOf(_config.SpeedProfile ?? "Chuẩn");
             _cmbSpeed.SelectedIndex = idx >= 0 ? idx : 1;
@@ -1054,6 +1076,7 @@ namespace VonmaxErp.Modules.Copi06
             _config.DefaultCustomerCode = string.IsNullOrEmpty(_txtCustomerCode.Text.Trim()) ? "YW01" : _txtCustomerCode.Text.Trim();
             _config.ItemPrefix = _txtItemPrefix.Text.Trim();
             _config.TargetUnit = string.IsNullOrEmpty(_txtUnit.Text.Trim()) ? "PCS" : _txtUnit.Text.Trim();
+            _config.TargetPricingUnit = string.IsNullOrEmpty(_txtPricingUnit.Text.Trim()) ? "KG" : _txtPricingUnit.Text.Trim();
             _config.AutoConfirmAfterSave = _chkAutoConfirm.Checked;
             if (_cmbSpeed.SelectedItem != null) _config.SpeedProfile = _cmbSpeed.SelectedItem.ToString();
             _config.Save(_configPath);
@@ -1099,7 +1122,7 @@ namespace VonmaxErp.Modules.Copi06
             {
                 Text = text,
                 AutoSize = true,
-                Margin = new Padding(3, 5, 1, 0),
+                Margin = new Padding(2, 5, 0, 0),
                 ForeColor = Color.FromArgb(51, 65, 85),
                 UseMnemonic = false
             };

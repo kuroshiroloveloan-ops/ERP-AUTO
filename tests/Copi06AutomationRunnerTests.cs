@@ -48,7 +48,7 @@ namespace VonmaxErp.Tests
             return true;
         }
 
-        public void EnterGridLine(int lineIndex, Copi06OrderLine line, string targetUnit, decimal expectedCumulativeQty)
+        public void EnterGridLine(int lineIndex, Copi06OrderLine line, string targetUnit, string targetPricingUnit, decimal expectedCumulativeQty)
         {
             if (CancelOnSecondLine && lineIndex == 1)
             {
@@ -59,7 +59,7 @@ namespace VonmaxErp.Tests
                 throw new InvalidOperationException("ERP báo lỗi mã sản phẩm chưa thiết lập: " + line.ErpItemCode);
             }
             _runningQty += line.QuantityPcs;
-            Actions.Add(string.Format("Line[{0}]:{1}|{2}|{3}|{4}", lineIndex, line.ErpItemCode, line.QuantityPcs, line.DeliveryDateErp, targetUnit));
+            Actions.Add(string.Format("Line[{0}]:{1}|{2}|{3}|{4}|{5}", lineIndex, line.ErpItemCode, line.QuantityPcs, line.DeliveryDateErp, targetUnit, targetPricingUnit));
         }
 
         public Copi06FooterTotals ReadFooterTotals()
@@ -156,6 +156,8 @@ namespace VonmaxErp.Tests
                 List<Copi06BatchResult> res2 = runner2.RunBatches(new List<Copi06OrderBatch> { CreateSample2LineBatch() }, cfg, "23.Dec.xlsx", logs.Add);
                 Assert.True(res2[0].Success, "Batch with confirm succeeded");
                 Assert.True(fake2.Actions.Contains("ClickConfirm"), "Clicked Confirm when AutoConfirmAfterSave=true");
+                Assert.True(fake2.Actions.Contains("Line[0]:4-608642|358000|2027/02/15|PCS|KG"), "Enforced both Đơn vị=PCS and ĐV tính giá=KG on line 0");
+                Assert.True(fake2.Actions.Contains("Line[1]:4-613022|162000|2027/02/15|PCS|KG"), "Enforced both Đơn vị=PCS and ĐV tính giá=KG on line 1");
             }
             finally
             {

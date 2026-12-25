@@ -436,16 +436,74 @@ namespace VonmaxErp.Modules.Copi06
             return dismissedWarning;
         }
 
-        public void EnterGridLine(int lineIndex, Copi06OrderLine line, string targetUnit, decimal expectedCumulativeQty)
+        public static string EnforceUnitValueWithReadBack(
+            string initialValue,
+            string expectedUnit,
+            string columnLabel,
+            string itemCode,
+            Func<string> tryDirectEntryAndReadBack,
+            Func<int, string> tryF2RowAndReadBack)
+        {
+            string target = (expectedUnit ?? "").Trim();
+            string cur = (initialValue ?? "").Trim();
+            if (string.IsNullOrEmpty(target) || string.Equals(cur, target, StringComparison.OrdinalIgnoreCase))
+            {
+                return cur;
+            }
+
+            if (tryDirectEntryAndReadBack != null)
+            {
+                cur = (tryDirectEntryAndReadBack() ?? "").Trim();
+                if (string.Equals(cur, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    return cur;
+                }
+            }
+
+            if (tryF2RowAndReadBack != null)
+            {
+                for (int rowIndex = 0; rowIndex <= 3; rowIndex++)
+                {
+                    cur = (tryF2RowAndReadBack(rowIndex) ?? "").Trim();
+                    if (string.Equals(cur, target, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return cur;
+                    }
+                }
+            }
+
+            throw new InvalidOperationException(string.Format(
+                "Không thể chuyển [{0}] của Mã SP [{1}] sang [{2}] (giá trị đọc lại trên ERP vẫn là [{3}]). Vui lòng kiểm tra thiết lập đơn vị quy đổi của mã sản phẩm này trên ERP — phần mềm đã dừng an toàn trước khi lưu!",
+                columnLabel, itemCode, target, cur));
+        }
+
+        public void EnterGridLine(int lineIndex, Copi06OrderLine line, string targetUnit, string targetPricingUnit, decimal expectedCumulativeQty)
         {
             CheckCancelOrThrow();
             NativeWin32.RECT gridRect;
             NativeWin32.GetWindowRect(_map.DetailGridSite, out gridRect);
 
+            string desiredUnit = string.IsNullOrEmpty((targetUnit ?? "").Trim()) ? "PCS" : targetUnit.Trim();
+            string desiredPricingUnit = string.IsNullOrEmpty((targetPricingUnit ?? "").Trim()) ? "KG" : targetPricingUnit.Trim();
+
             // Step A: Mã SP (column dx ~ 108, range [60..205])
             IntPtr focus = ErpWin32Driver.GetFocusedControl(_formHwnd);
             string focusCls = ErpWin32Driver.GetClass(focus);
-            if (focusCls == "TcxGridSite")
+            if (focusCls == "TcxCustomInnerTextEdit")
+            {
+                NativeWin32.RECT curEdRect;
+                if (NativeWin32.GetWindowRect(focus, out curEdRect))
+                {
+                    int curDx = curEdRect.Left - gridRect.Left;
+                    if (curDx < 60 || curDx > 205)
+                    {
+                        int curMidY = curEdRect.Top + (curEdRect.Bottom - curEdRect.Top) / 2;
+                        focus = ActivateGridCellEditor(gridRect.Left + 135, curMidY, gridRect.Left, 60, 205, 2000, "Mã SP", false);
+                    }
+                }
+                ErpWin32Driver.EnterEditTextVerified(focus, line.ErpItemCode, false, StepDelayMs);
+            }
+            else if (focusCls == "TcxGridSite")
             {
                 ErpWin32Driver.SendUnicodeString(line.ErpItemCode);
                 SleepCancelable(StepDelayMs);
@@ -477,104 +535,42 @@ namespace VonmaxErp.Modules.Copi06
             // Step C: Ngày dự định giao hàng (column dx ~ 388, range [346..505])
             CheckCancelOrThrow();
             IntPtr dateEditor = WaitForGridEditorInColumn(gridRect.Left, 346, 505, 2500, "Ngày dự định giao hàng");
+            NativeWin32.RECT dateRect;
+            NativeWin32.GetWindowRect(dateEditor, out dateRect);
+            int rowCenterY = dateRect.Top + (dateRect.Bottom - dateRect.Top) / 2;
+
             ErpWin32Driver.EnterMaskedDateVerified(dateEditor, line.DeliveryDateErp, StepDelayMs);
             ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
             SleepCancelable(StepDelayMs);
             EnsureNoUnexpectedPopup("khi nhập Ngày giao " + line.DeliveryDateErp + " cho Mã SP " + line.ErpItemCode);
 
-            // Step D: Đơn vị (column dx ~ 546, range [506..635]) -> KG to PCS via F2
+            // Step D: Đơn vị (column divider dx=543..621, editor Left dx ~ 546, range [506..604], click dx=568) -> Enforce PCS & verify read-back, then Enter to ĐV tính giá
             CheckCancelOrThrow();
-            IntPtr unitEditor = WaitForGridEditorInColumn(gridRect.Left, 506, 635, 2500, "Đơn vị");
-            string curUnit = ErpWin32Driver.SafeGetText(unitEditor).Trim();
-            if (!string.Equals(curUnit, targetUnit, StringComparison.OrdinalIgnoreCase))
-            {
-                ErpWin32Driver.SelectAllEditControl(unitEditor);
-                SleepCancelable(25);
-                ErpWin32Driver.SendVirtualKey(NativeWin32.VK_BACK);
-                SleepCancelable(StepDelayMs / 2 + 40);
+            EnsureGridUnitColumnVerified(
+                gridRect.Left,
+                rowCenterY,
+                506,
+                604,
+                568,
+                "Đơn vị",
+                desiredUnit,
+                line.ErpItemCode,
+                true);
 
-                ErpWin32Driver.SendVirtualKey(NativeWin32.VK_F2);
-                IntPtr f2Win = WaitForProcessPopup("TfrmF2Window", 4000);
-                if (f2Win == IntPtr.Zero)
-                {
-                    throw new InvalidOperationException("Không mở được cửa sổ tra cứu F2 Đơn vị cho Mã SP " + line.ErpItemCode);
-                }
+            // Step E: ĐV tính giá (column divider dx=621..770, editor Left dx ~ 624, range [605..755], click dx=668) -> Enforce KG & verify read-back
+            CheckCancelOrThrow();
+            EnsureGridUnitColumnVerified(
+                gridRect.Left,
+                rowCenterY,
+                605,
+                755,
+                668,
+                "ĐV tính giá",
+                desiredPricingUnit,
+                line.ErpItemCode,
+                false);
 
-                // Wait for TfrmF2Window to populate child controls AND finish centering reposition (~190ms in forms_dump.jsonl)
-                NativeWin32.RECT prevF2Rect = new NativeWin32.RECT();
-                bool hasPrevRect = false;
-                IntPtr agreeBtn = IntPtr.Zero;
-                bool f2AutoClosed = false;
-
-                bool f2Ready = WaitUntil(3500, delegate
-                {
-                    CheckCancelOrThrow();
-                    IntPtr curF2 = FindFirstProcessPopup("TfrmF2Window");
-                    if (curF2 == IntPtr.Zero)
-                    {
-                        f2AutoClosed = true;
-                        return true;
-                    }
-                    f2Win = curF2;
-                    List<ControlSnapshot> f2Children = ErpWin32Driver.SnapshotVisibleChildren(f2Win);
-                    if (!IsF2LookupPopupReady(f2Children))
-                    {
-                        hasPrevRect = false;
-                        return false;
-                    }
-                    NativeWin32.RECT curRect;
-                    if (!NativeWin32.GetWindowRect(f2Win, out curRect)) return false;
-                    if (hasPrevRect && curRect.Left == prevF2Rect.Left && curRect.Top == prevF2Rect.Top)
-                    {
-                        agreeBtn = FindChildButtonByText(f2Win, "Đồng ý");
-                        return agreeBtn != IntPtr.Zero;
-                    }
-                    prevF2Rect = curRect;
-                    hasPrevRect = true;
-                    return false;
-                });
-
-                if (!f2Ready)
-                {
-                    throw new InvalidOperationException("Cửa sổ tra cứu F2 Đơn vị chưa tải xong danh sách đơn vị cho Mã SP " + line.ErpItemCode);
-                }
-
-                if (!f2AutoClosed)
-                {
-                    NativeWin32.SetForegroundWindow(f2Win);
-                    SleepCancelable(35);
-                    if (agreeBtn != IntPtr.Zero)
-                        ErpWin32Driver.ClickControlCenter(agreeBtn);
-                    else
-                        ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
-
-                    bool f2Closed = WaitUntil(2000, delegate
-                    {
-                        CheckCancelOrThrow();
-                        return FindFirstProcessPopup("TfrmF2Window") == IntPtr.Zero;
-                    });
-                    if (!f2Closed)
-                    {
-                        NativeWin32.SetForegroundWindow(f2Win);
-                        SleepCancelable(25);
-                        ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
-                        f2Closed = WaitUntil(2000, delegate
-                        {
-                            CheckCancelOrThrow();
-                            return FindFirstProcessPopup("TfrmF2Window") == IntPtr.Zero;
-                        });
-                        if (!f2Closed)
-                        {
-                            throw new InvalidOperationException("Không đóng được cửa sổ tra cứu F2 Đơn vị cho Mã SP " + line.ErpItemCode);
-                        }
-                    }
-                }
-
-                SleepCancelable(StepDelayMs);
-                EnsureNoUnexpectedPopup("sau khi chọn Đơn vị " + targetUnit + " cho Mã SP " + line.ErpItemCode);
-            }
-
-            // Step E: Post current row & advance to next row uniformly if ERP hasn't auto-posted yet
+            // Step F: Post current row & advance to next row uniformly if ERP hasn't auto-posted yet
             bool posted = WaitUntil(350, delegate
             {
                 decimal curTotal = ErpWin32Driver.ParseErpDecimal(ErpWin32Driver.SafeGetText(_map.TongSlEdit));
@@ -616,6 +612,326 @@ namespace VonmaxErp.Modules.Copi06
                 }
                 SleepCancelable(StepDelayMs / 2 + 30);
             }
+        }
+
+        private void EnsureGridUnitColumnVerified(
+            int gridLeftScreenX,
+            int rowCenterScreenY,
+            int minDx,
+            int maxDx,
+            int fallbackClickDx,
+            string columnLabel,
+            string expectedUnit,
+            string itemCode,
+            bool advanceWithEnterWhenDone)
+        {
+            IntPtr editor = ActivateGridCellEditor(
+                gridLeftScreenX + fallbackClickDx,
+                rowCenterScreenY,
+                gridLeftScreenX,
+                minDx,
+                maxDx,
+                2500,
+                columnLabel,
+                true);
+
+            NativeWin32.RECT edRect;
+            NativeWin32.GetWindowRect(editor, out edRect);
+            int exactClickX = edRect.Left + Math.Min(18, Math.Max(6, (edRect.Right - edRect.Left) / 3));
+            int exactCenterY = edRect.Top + (edRect.Bottom - edRect.Top) / 2;
+
+            string initialVal = ErpWin32Driver.SafeGetText(editor).Trim();
+
+            EnforceUnitValueWithReadBack(
+                initialVal,
+                expectedUnit,
+                columnLabel,
+                itemCode,
+                delegate
+                {
+                    CheckCancelOrThrow();
+                    editor = ActivateGridCellEditor(exactClickX, exactCenterY, gridLeftScreenX, minDx, maxDx, 2200, columnLabel, false);
+                    bool wroteDirect = false;
+                    try
+                    {
+                        ErpWin32Driver.EnterEditTextVerified(editor, expectedUnit, false, StepDelayMs);
+                        wroteDirect = true;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        wroteDirect = false;
+                    }
+
+                    if (wroteDirect)
+                    {
+                        ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
+                        SleepCancelable(Math.Max(220, StepDelayMs + 100));
+
+                        if (FindFirstProcessPopup("TfrmF2Window") != IntPtr.Zero)
+                        {
+                            SelectRowAndConfirmF2Window(0, itemCode, columnLabel);
+                        }
+                        else if (FindFirstProcessPopup("TMessageForm") != IntPtr.Zero)
+                        {
+                            if (TryDismissSingleOkPopupOnce())
+                            {
+                                // Direct typing triggered an OnValidate popup -> uncommitted buffer; force F2 lookup fallback
+                                return "";
+                            }
+                            EnsureNoUnexpectedPopup("khi nhập trực tiếp " + columnLabel + " cho Mã SP " + itemCode);
+                        }
+                        else if (TryGetFocusedGridEditorInColumn(gridLeftScreenX, minDx, maxDx) != IntPtr.Zero)
+                        {
+                            // Focus did not advance out of current column on VK_RETURN -> uncommitted buffer; force F2 lookup fallback
+                            return "";
+                        }
+                    }
+                    else
+                    {
+                        return "";
+                    }
+
+                    editor = ActivateGridCellEditor(exactClickX, exactCenterY, gridLeftScreenX, minDx, maxDx, 2200, columnLabel, false);
+                    return ErpWin32Driver.SafeGetText(editor).Trim();
+                },
+                delegate(int downSteps)
+                {
+                    CheckCancelOrThrow();
+                    editor = ActivateGridCellEditor(exactClickX, exactCenterY, gridLeftScreenX, minDx, maxDx, 2200, columnLabel, false);
+                    ErpWin32Driver.SelectAllEditControl(editor);
+                    SleepCancelable(25);
+                    ErpWin32Driver.SendVirtualKey(NativeWin32.VK_BACK);
+                    SleepCancelable(StepDelayMs / 2 + 40);
+
+                    ErpWin32Driver.SendVirtualKey(NativeWin32.VK_F2);
+                    SelectRowAndConfirmF2Window(downSteps, itemCode, columnLabel);
+
+                    editor = ActivateGridCellEditor(exactClickX, exactCenterY, gridLeftScreenX, minDx, maxDx, 2200, columnLabel, false);
+                    return ErpWin32Driver.SafeGetText(editor).Trim();
+                });
+
+            if (advanceWithEnterWhenDone)
+            {
+                editor = ActivateGridCellEditor(exactClickX, exactCenterY, gridLeftScreenX, minDx, maxDx, 2000, columnLabel, false);
+                ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
+                SleepCancelable(StepDelayMs);
+                EnsureNoUnexpectedPopup("khi xác nhận cột " + columnLabel + " cho Mã SP " + itemCode);
+            }
+        }
+
+        private void SelectRowAndConfirmF2Window(int downSteps, string itemCode, string columnLabel)
+        {
+            IntPtr f2Win = WaitForProcessPopup("TfrmF2Window", 4000);
+            if (f2Win == IntPtr.Zero)
+            {
+                throw new InvalidOperationException("Không mở được cửa sổ tra cứu F2 " + columnLabel + " cho Mã SP " + itemCode);
+            }
+
+            NativeWin32.RECT prevF2Rect = new NativeWin32.RECT();
+            bool hasPrevRect = false;
+            IntPtr agreeBtn = IntPtr.Zero;
+            IntPtr f2GridSite = IntPtr.Zero;
+            bool f2AutoClosed = false;
+
+            bool f2Ready = WaitUntil(3500, delegate
+            {
+                CheckCancelOrThrow();
+                IntPtr curF2 = FindFirstProcessPopup("TfrmF2Window");
+                if (curF2 == IntPtr.Zero)
+                {
+                    f2AutoClosed = true;
+                    return true;
+                }
+                f2Win = curF2;
+                List<ControlSnapshot> f2Children = ErpWin32Driver.SnapshotVisibleChildren(f2Win);
+                if (!IsF2LookupPopupReady(f2Children))
+                {
+                    hasPrevRect = false;
+                    return false;
+                }
+                NativeWin32.RECT curRect;
+                if (!NativeWin32.GetWindowRect(f2Win, out curRect)) return false;
+                if (hasPrevRect && curRect.Left == prevF2Rect.Left && curRect.Top == prevF2Rect.Top)
+                {
+                    agreeBtn = FindChildButtonByText(f2Win, "Đồng ý");
+                    ControlSnapshot gs = f2Children.FirstOrDefault(c => c.ClassName == "TcxGridSite");
+                    f2GridSite = gs != null ? gs.Hwnd : IntPtr.Zero;
+                    return agreeBtn != IntPtr.Zero;
+                }
+                prevF2Rect = curRect;
+                hasPrevRect = true;
+                return false;
+            });
+
+            if (!f2Ready)
+            {
+                throw new InvalidOperationException("Cửa sổ tra cứu F2 " + columnLabel + " chưa tải xong danh sách đơn vị cho Mã SP " + itemCode);
+            }
+
+            if (!f2AutoClosed)
+            {
+                NativeWin32.SetForegroundWindow(f2Win);
+                SleepCancelable(40);
+
+                if (downSteps > 0)
+                {
+                    IntPtr f2Focus = ErpWin32Driver.GetFocusedControl(f2Win);
+                    if (ErpWin32Driver.GetClass(f2Focus) != "TcxGridSite" && f2GridSite != IntPtr.Zero)
+                    {
+                        ErpWin32Driver.ClickControlRelative(f2GridSite, 80, 32);
+                        SleepCancelable(45);
+                    }
+                    for (int step = 0; step < downSteps; step++)
+                    {
+                        ErpWin32Driver.SendVirtualKey(NativeWin32.VK_DOWN);
+                        SleepCancelable(50);
+                    }
+                }
+
+                // Primary confirm: Enter key on focused TcxGridSite (matches recorded clerk workflow)
+                ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
+                bool f2Closed = WaitUntil(900, delegate
+                {
+                    CheckCancelOrThrow();
+                    return FindFirstProcessPopup("TfrmF2Window") == IntPtr.Zero;
+                });
+
+                if (!f2Closed && agreeBtn != IntPtr.Zero)
+                {
+                    NativeWin32.SetForegroundWindow(f2Win);
+                    SleepCancelable(25);
+                    ErpWin32Driver.ClickControlCenter(agreeBtn);
+                    f2Closed = WaitUntil(1800, delegate
+                    {
+                        CheckCancelOrThrow();
+                        return FindFirstProcessPopup("TfrmF2Window") == IntPtr.Zero;
+                    });
+                }
+
+                if (!f2Closed)
+                {
+                    NativeWin32.SetForegroundWindow(f2Win);
+                    SleepCancelable(25);
+                    ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
+                    f2Closed = WaitUntil(1500, delegate
+                    {
+                        CheckCancelOrThrow();
+                        return FindFirstProcessPopup("TfrmF2Window") == IntPtr.Zero;
+                    });
+                    if (!f2Closed)
+                    {
+                        throw new InvalidOperationException("Không đóng được cửa sổ tra cứu F2 " + columnLabel + " cho Mã SP " + itemCode);
+                    }
+                }
+            }
+
+            // CRITICAL: Press Enter on TfrmCopi06 right after TfrmF2Window closes so Digiwin validates & commits the lookup unit!
+            NativeWin32.SetForegroundWindow(_formHwnd);
+            SleepCancelable(45);
+            ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
+            SleepCancelable(StepDelayMs + 80);
+            EnsureNoUnexpectedPopup("sau khi chọn " + columnLabel + " cho Mã SP " + itemCode);
+        }
+
+        private IntPtr ActivateGridCellEditor(
+            int targetClickScreenX,
+            int rowCenterScreenY,
+            int gridLeftScreenX,
+            int minDx,
+            int maxDx,
+            int timeoutMs,
+            string columnLabel,
+            bool waitBeforeClicking)
+        {
+            IntPtr matched = TryGetFocusedGridEditorInColumn(gridLeftScreenX, minDx, maxDx);
+            if (matched != IntPtr.Zero) return matched;
+
+            if (waitBeforeClicking)
+            {
+                bool autoOpened = WaitUntil(380, delegate
+                {
+                    CheckCancelOrThrow();
+                    EnsureNoUnexpectedPopup("khi chờ ô [" + columnLabel + "] trên lưới");
+                    matched = TryGetFocusedGridEditorInColumn(gridLeftScreenX, minDx, maxDx);
+                    return matched != IntPtr.Zero;
+                });
+                if (autoOpened && matched != IntPtr.Zero) return matched;
+            }
+
+            EnsureNoUnexpectedPopup("trước khi chọn ô [" + columnLabel + "]");
+            NativeWin32.SetForegroundWindow(_formHwnd);
+            SleepCancelable(25);
+
+            // Click 1: focuses the cell (and immediately opens TcxCustomInnerTextEdit if grid is already in edit mode)
+            ErpWin32Driver.ClickScreenPoint(targetClickScreenX, rowCenterScreenY);
+            bool openedOnClick1 = WaitUntil(320, delegate
+            {
+                CheckCancelOrThrow();
+                EnsureNoUnexpectedPopup("khi mở ô [" + columnLabel + "]");
+                matched = TryGetFocusedGridEditorInColumn(gridLeftScreenX, minDx, maxDx);
+                return matched != IntPtr.Zero;
+            });
+            if (openedOnClick1 && matched != IntPtr.Zero) return matched;
+
+            // Click 2: shifted +8px horizontally (> SM_CXDOUBLECLK so Windows sends single WM_LBUTTONDOWN, never double-click) to invoke TcxGrid ShowEdit()
+            SleepCancelable(90);
+            ErpWin32Driver.ClickScreenPoint(targetClickScreenX + 8, rowCenterScreenY);
+            int remMs = Math.Max(600, timeoutMs - 450);
+            bool openedOnClick2 = WaitUntil(remMs, delegate
+            {
+                CheckCancelOrThrow();
+                EnsureNoUnexpectedPopup("khi kích hoạt ô [" + columnLabel + "]");
+                matched = TryGetFocusedGridEditorInColumn(gridLeftScreenX, minDx, maxDx);
+                return matched != IntPtr.Zero;
+            });
+            if (openedOnClick2 && matched != IntPtr.Zero) return matched;
+
+            IntPtr actualFocus = ErpWin32Driver.GetFocusedControl(_formHwnd);
+            NativeWin32.RECT ar;
+            NativeWin32.GetWindowRect(actualFocus, out ar);
+            throw new InvalidOperationException(string.Format(
+                "Không mở được ô [{0}] trên lưới COPI06 để kiểm tra/nhập đơn vị (focus={1}, dx={2}). Đã dừng an toàn!",
+                columnLabel, ErpWin32Driver.GetClass(actualFocus), ar.Left - gridLeftScreenX));
+        }
+
+        private IntPtr TryGetFocusedGridEditorInColumn(int gridLeftScreenX, int minDx, int maxDx)
+        {
+            IntPtr focus = ErpWin32Driver.GetFocusedControl(_formHwnd);
+            if (focus == IntPtr.Zero) return IntPtr.Zero;
+            if (ErpWin32Driver.GetClass(focus) != "TcxCustomInnerTextEdit") return IntPtr.Zero;
+            NativeWin32.RECT r;
+            if (!NativeWin32.GetWindowRect(focus, out r)) return IntPtr.Zero;
+            int dx = r.Left - gridLeftScreenX;
+            return (dx >= minDx && dx <= maxDx) ? focus : IntPtr.Zero;
+        }
+
+        private bool TryDismissSingleOkPopupOnce()
+        {
+            IntPtr msgForm = FindFirstProcessPopup("TMessageForm");
+            if (msgForm == IntPtr.Zero) return false;
+
+            List<ControlSnapshot> btns = ErpWin32Driver.SnapshotVisibleChildren(msgForm);
+            List<ControlSnapshot> buttonControls = btns
+                .Where(b => b.ClassName == "TButton" || b.ClassName == "TBitBtn")
+                .ToList();
+            ControlSnapshot okBtn = buttonControls.FirstOrDefault(b =>
+                string.Equals((b.Text ?? "").Trim(), "OK", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals((b.Text ?? "").Trim(), "Đồng ý", StringComparison.OrdinalIgnoreCase));
+
+            if (buttonControls.Count == 1 && okBtn != null)
+            {
+                NativeWin32.SetForegroundWindow(msgForm);
+                SleepCancelable(35);
+                ErpWin32Driver.ClickControlCenter(okBtn.Hwnd);
+                WaitUntil(1500, delegate
+                {
+                    CheckCancelOrThrow();
+                    return FindFirstProcessPopup("TMessageForm") == IntPtr.Zero;
+                });
+                SleepCancelable(40);
+                return true;
+            }
+            return false;
         }
 
         public Copi06FooterTotals ReadFooterTotals()

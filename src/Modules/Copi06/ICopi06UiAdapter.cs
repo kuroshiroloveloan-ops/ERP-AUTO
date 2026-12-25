@@ -38,7 +38,7 @@ namespace VonmaxErp.Modules.Copi06
         void ClickAddNewOrder();
         string FillHeaderAndReadGeneratedOrderNo(string orderType, string orderDateErp, string customerCode, string customerPo);
         bool ActivateFirstGridRowAndDismissDuplicatePoWarning();
-        void EnterGridLine(int lineIndex, Copi06OrderLine line, string targetUnit, decimal expectedCumulativeQty);
+        void EnterGridLine(int lineIndex, Copi06OrderLine line, string targetUnit, string targetPricingUnit, decimal expectedCumulativeQty);
         Copi06FooterTotals ReadFooterTotals();
         string ClickSaveOrder();
         void ClickConfirmOrder();

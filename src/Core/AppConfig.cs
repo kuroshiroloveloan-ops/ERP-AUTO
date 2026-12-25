@@ -12,6 +12,7 @@ namespace VonmaxErp.Core
         public string DefaultCustomerCode { get; set; }
         public string ItemPrefix { get; set; }
         public string TargetUnit { get; set; }
+        public string TargetPricingUnit { get; set; }
         public bool AutoConfirmAfterSave { get; set; }
         public bool AutoWriteBackExcel { get; set; }
         public string SpeedProfile { get; set; }
@@ -29,6 +30,7 @@ namespace VonmaxErp.Core
             DefaultCustomerCode = "YW01";
             ItemPrefix = "4-";
             TargetUnit = "PCS";
+            TargetPricingUnit = "KG";
             AutoConfirmAfterSave = false;
             AutoWriteBackExcel = true;
             SpeedProfile = "Chuẩn";
@@ -66,6 +68,7 @@ namespace VonmaxErp.Core
                 if (string.IsNullOrEmpty(cfg.DefaultCustomerCode)) cfg.DefaultCustomerCode = "YW01";
                 if (cfg.ItemPrefix == null) cfg.ItemPrefix = "4-";
                 if (string.IsNullOrEmpty(cfg.TargetUnit)) cfg.TargetUnit = "PCS";
+                if (string.IsNullOrEmpty(cfg.TargetPricingUnit)) cfg.TargetPricingUnit = "KG";
                 if (string.IsNullOrEmpty(cfg.SpeedProfile)) cfg.SpeedProfile = "Chuẩn";
                 if (cfg.CustomerRules == null) cfg.CustomerRules = ItemCodeRuleEngine.CreateDefaultCustomerRules();
                 foreach (CustomerItemRule r in cfg.CustomerRules)
