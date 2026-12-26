@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 using VonmaxErp.Core;
 
@@ -17,6 +18,8 @@ namespace VonmaxErp.UI
         private readonly IList<IErpModule> _modules;
         private TabControl _tabControl;
         private TextBox _txtLog;
+        private Button _btnCheckUpdate;
+        private volatile bool _isCheckingUpdate = false;
 
         public int ModuleTabCount
         {
@@ -68,20 +71,35 @@ namespace VonmaxErp.UI
                 Padding = new Padding(14, 0, 14, 0)
             };
 
+            string verDisplay = GitHubAutoUpdater.FormatShortVersion(GitHubAutoUpdater.GetCurrentAppVersion());
             var lblBrand = new Label
             {
-                Text = "VONMAX ERP AUTOMATOR   |   Workflow ERP iGP (Chạy độc lập Offline)",
+                Text = "VONMAX ERP AUTOMATOR v" + verDisplay + "  |  Workflow ERP iGP",
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
                 AutoSize = true,
-                Location = new Point(14, 12)
+                Location = new Point(12, 13)
             };
+
+            _btnCheckUpdate = new Button
+            {
+                Text = "Cập nhật bản mới",
+                Size = new Size(138, 28),
+                Location = new Point(474, 9),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                BackColor = Color.FromArgb(37, 99, 235),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            _btnCheckUpdate.FlatAppearance.BorderColor = Color.FromArgb(147, 197, 253);
+            _btnCheckUpdate.Click += delegate { CheckAndApplyGitHubUpdateAsync(); };
 
             var btnShareZip = new Button
             {
-                Text = "Đóng gói gửi đồng nghiệp (.zip)",
-                Size = new Size(202, 28),
-                Location = new Point(542, 9),
+                Text = "Đóng gói gửi ĐN (.zip)",
+                Size = new Size(162, 28),
+                Location = new Point(618, 9),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = Color.FromArgb(22, 101, 52),
                 ForeColor = Color.White,
@@ -93,9 +111,9 @@ namespace VonmaxErp.UI
 
             var btnHistory = new Button
             {
-                Text = "Lịch sử đơn đã nhập (CSV)",
-                Size = new Size(172, 28),
-                Location = new Point(752, 9),
+                Text = "Lịch sử đơn (CSV)",
+                Size = new Size(140, 28),
+                Location = new Point(786, 9),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = Color.FromArgb(51, 65, 85),
                 ForeColor = Color.White,
@@ -108,7 +126,7 @@ namespace VonmaxErp.UI
             var btnDesktop = new Button
             {
                 Text = "Tạo biểu tượng Desktop",
-                Size = new Size(168, 28),
+                Size = new Size(164, 28),
                 Location = new Point(932, 9),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = Color.FromArgb(14, 116, 144),
@@ -121,6 +139,7 @@ namespace VonmaxErp.UI
 
             header.Width = 1110;
             header.Controls.Add(lblBrand);
+            header.Controls.Add(_btnCheckUpdate);
             header.Controls.Add(btnShareZip);
             header.Controls.Add(btnHistory);
             header.Controls.Add(btnDesktop);
@@ -198,6 +217,154 @@ namespace VonmaxErp.UI
             {
                 _txtLog.AppendText(line);
             }
+        }
+
+        private bool IsAnyAutomationRunning()
+        {
+            if (_modules == null) return false;
+            foreach (IErpModule mod in _modules)
+            {
+                var copi06 = mod as VonmaxErp.Modules.Copi06.Copi06Module;
+                if (copi06 != null && copi06.ActiveView != null && copi06.ActiveView.IsAutomationRunning)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void CheckAndApplyGitHubUpdateAsync()
+        {
+            if (_isCheckingUpdate) return;
+            if (IsAnyAutomationRunning())
+            {
+                MessageBox.Show(this, "Phần mềm đang trong quá trình nhập liệu lên ERP. Vui lòng chờ chạy xong trước khi cập nhật!",
+                    "Đang chạy nhập liệu", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            _isCheckingUpdate = true;
+            _btnCheckUpdate.Enabled = false;
+            _btnCheckUpdate.Text = "Đang kiểm tra...";
+            Version currentVer = GitHubAutoUpdater.GetCurrentAppVersion();
+            string curShort = GitHubAutoUpdater.FormatShortVersion(currentVer);
+
+            var worker = new Thread(delegate()
+            {
+                GitHubReleaseInfo latest = null;
+                Exception fetchErr = null;
+                try
+                {
+                    latest = GitHubAutoUpdater.FetchLatestRelease(GitHubAutoUpdater.DefaultRepositorySlug);
+                }
+                catch (Exception ex)
+                {
+                    fetchErr = ex;
+                }
+
+                if (IsDisposed) return;
+                BeginInvoke(new Action(delegate
+                {
+                    if (fetchErr != null || latest == null)
+                    {
+                        _isCheckingUpdate = false;
+                        _btnCheckUpdate.Enabled = true;
+                        _btnCheckUpdate.Text = "Cập nhật bản mới";
+                        AppendLog("[CẬP NHẬT] Không kết nối được tới GitHub Releases: " + (fetchErr != null ? fetchErr.Message : "Không rõ lỗi"));
+                        MessageBox.Show(this,
+                            "Không kiểm tra được phiên bản mới trên GitHub (vui lòng kiểm tra kết nối mạng Internet):\r\n" +
+                            (fetchErr != null ? fetchErr.Message : ""),
+                            "Kiểm tra cập nhật",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                        return;
+                    }
+
+                    if (!GitHubAutoUpdater.IsNewerVersionAvailable(currentVer, latest.TagName))
+                    {
+                        _isCheckingUpdate = false;
+                        _btnCheckUpdate.Enabled = true;
+                        _btnCheckUpdate.Text = "Cập nhật bản mới";
+                        AppendLog(string.Format("[CẬP NHẬT] Máy bạn đang ở phiên bản mới nhất (hiện tại: v{0}, trên GitHub: {1}).", curShort, latest.TagName));
+                        MessageBox.Show(this,
+                            string.Format("Bạn đang sử dụng phiên bản mới nhất (v{0})!\r\n(Phiên bản mới nhất trên GitHub hiện tại là {1}).", curShort, latest.TagName),
+                            "Đã ở phiên bản mới nhất",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                        return;
+                    }
+
+                    string downloadUrl = latest.GetPreferredInPlaceUpdateUrl();
+                    DialogResult dr = MessageBox.Show(this,
+                        string.Format("Đã có phiên bản mới [{0}] trên GitHub!\r\n(Phiên bản hiện tại trên máy bạn: v{1})\r\n\r\n" +
+                                      "Bạn có muốn tự động tải về, nâng cấp và khởi động lại ngay bây giờ không?\r\n" +
+                                      "• Giữ nguyên 100% lịch sử đơn hàng và cấu hình trên máy bạn.\r\n" +
+                                      "• Tự động bổ sung các tính năng và quy tắc Mã SP mới.",
+                            latest.TagName, curShort),
+                        "Phát hiện bản cập nhật mới " + latest.TagName,
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question);
+
+                    if (dr != DialogResult.Yes)
+                    {
+                        _isCheckingUpdate = false;
+                        _btnCheckUpdate.Enabled = true;
+                        _btnCheckUpdate.Text = "Cập nhật bản mới";
+                        return;
+                    }
+
+                    _btnCheckUpdate.Text = "Đang tải về...";
+                    AppendLog("[CẬP NHẬT] Đang tải bản cập nhật " + latest.TagName + " từ GitHub Releases...");
+
+                    var dlThread = new Thread(delegate()
+                    {
+                        string downloadedPath = null;
+                        Exception dlErr = null;
+                        try
+                        {
+                            downloadedPath = GitHubAutoUpdater.DownloadVerifiedExecutable(downloadUrl);
+                        }
+                        catch (Exception ex)
+                        {
+                            dlErr = ex;
+                        }
+
+                        if (IsDisposed) return;
+                        BeginInvoke(new Action(delegate
+                        {
+                            if (dlErr != null || string.IsNullOrEmpty(downloadedPath))
+                            {
+                                _isCheckingUpdate = false;
+                                _btnCheckUpdate.Enabled = true;
+                                _btnCheckUpdate.Text = "Cập nhật bản mới";
+                                AppendLog("[LỖI CẬP NHẬT] " + (dlErr != null ? dlErr.Message : "Không tải được file."));
+                                MessageBox.Show(this, "Lỗi khi tải bản cập nhật:\r\n" + (dlErr != null ? dlErr.Message : ""),
+                                    "Lỗi tải cập nhật", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                                return;
+                            }
+
+                            try
+                            {
+                                string curExe = Assembly.GetExecutingAssembly().Location;
+                                GitHubAutoUpdater.ScheduleInPlaceSwapAndRestart(curExe, downloadedPath);
+                                Application.Exit();
+                            }
+                            catch (Exception swapEx)
+                            {
+                                _isCheckingUpdate = false;
+                                _btnCheckUpdate.Enabled = true;
+                                _btnCheckUpdate.Text = "Cập nhật bản mới";
+                                MessageBox.Show(this, "Không thể áp dụng bản cập nhật tự động:\r\n" + swapEx.Message,
+                                    "Lỗi cập nhật", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            }
+                        }));
+                    });
+                    dlThread.IsBackground = true;
+                    dlThread.Start();
+                }));
+            });
+            worker.IsBackground = true;
+            worker.Start();
         }
 
         private void ExportPortableZipForColleague()

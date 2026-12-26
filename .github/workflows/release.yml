@@ -2,14 +2,14 @@ name: Build and Publish Windows EXE Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
   workflow_dispatch:
     inputs:
-      tag_name:
-        description: 'Version tag (e.g. v1.0.0)'
-        required: true
-        default: 'v1.0.0'
+      custom_version:
+        description: 'Optional version override (leave blank for automatic 1.0.<run_number>)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -21,6 +21,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Determine Release Version
+        id: ver
+        shell: pwsh
+        env:
+          INPUT_VER: ${{ github.event.inputs.custom_version }}
+          RUN_NUM: ${{ github.run_number }}
+        run: |
+          $v = if (-not [string]::IsNullOrWhiteSpace($env:INPUT_VER)) { $env:INPUT_VER.Trim().TrimStart('v','V') } else { "1.0.$($env:RUN_NUM)" }
+          $tag = "v$v"
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag"   | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release version: $v (tag: $tag)"
+
       - name: Run full automated test suite
         shell: pwsh
         run: |
@@ -28,37 +41,40 @@ jobs:
 
       - name: Build single-file Setup and Portable Windows EXE
         shell: pwsh
+        env:
+          BUILD_VER: ${{ steps.ver.outputs.version }}
         run: |
-          .\build.ps1 -Release
+          .\build.ps1 -Release -Version $env:BUILD_VER
           Get-ChildItem .\dist\*.exe | Select-Object Name, Length | Format-Table -AutoSize
 
-      - name: Publish GitHub Release with Single-File EXE Assets
+      - name: Publish Automatic GitHub Release (Latest)
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REF_NAME: ${{ github.ref_name }}
-          INPUT_TAG: ${{ github.event.inputs.tag_name }}
+          REL_TAG: ${{ steps.ver.outputs.tag }}
+          TARGET_SHA: ${{ github.sha }}
         run: |
           $ErrorActionPreference = "Stop"
-          $tag = if (-not [string]::IsNullOrWhiteSpace($env:INPUT_TAG)) { $env:INPUT_TAG.Trim() } else { $env:REF_NAME.Trim() }
-          if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
-
+          $tag = $env:REL_TAG.Trim()
           $title = "Vonmax ERP Automator $tag (Single-File .EXE)"
           $notesFile = Join-Path $env:RUNNER_TEMP "release_notes.md"
           $notesLines = @(
-            "## Vonmax ERP Automator ($tag) — 1 File `.exe` Duy Nhất (Bấm mở chạy ngay không cần tải thêm thư viện)",
-            "",
-            "### Tải về & Sử dụng ngay (Chọn 1 trong 2 file `.exe` bên dưới):",
-            "1. **`VonmaxErpAutomator-Setup.exe` *(Khuyên dùng)***: Tải 1 file duy nhất này về và **nhấp đúp mở là tự cài đặt, tự tạo biểu tượng ngoài màn hình Desktop & Start Menu và tự bật ứng dụng chạy luôn ngay lập tức** (không cần quyền Admin, không cần cài thêm bất kỳ thư viện nào).",
-            "2. **`VonmaxErpAutomator-Portable.exe` *(Bản chạy trực tiếp không cài đặt)***: 1 file `.exe` độc lập duy nhất đã nhúng sẵn toàn bộ giao diện, icon, bộ đọc/ghi Excel và quy tắc Mã SP khách hàng — để ở đâu bấm mở chạy luôn ở đó.",
-            "",
-            "### Tính năng tích hợp sẵn:",
-            "- Tự động nhập Đơn đặt hàng khách hàng (`COPI06`) từ Excel (`.xlsx`) vào **Digiwin Workflow ERP iGP**.",
-            "- Tự động tách lượt nhập tuần tự theo từng Khách hàng và tự ghi `Loại ĐĐH` + `Mã ĐĐH` vào file Excel.",
-            "- Tích hợp sẵn quy tắc `PIONEER` (cắt từ dấu `/` + `4-`), `ESTEC / EVS / EVP / EIP` (lấy cụm số chính + `4-`) và bảng **Mã đặc biệt 1-1**.",
-            "- Tự động kiểm tra, sửa chuẩn và đọc ngược xác nhận **`Đơn vị = PCS`** và **`ĐV tính giá = KG`** trên từng dòng hàng.",
-            "- Đối soát khớp 100% `Tổng SL` trước khi lưu; dừng khẩn cấp tức thì bằng phím `ESC` hoặc `F12`."
-          )
+            '## Vonmax ERP Automator ({TAG}) — Bản tự động xuất bản mới nhất từ nhánh `main`',
+            '',
+            '### Tải về & Sử dụng ngay (Chọn 1 trong 2 file `.exe` bên dưới):',
+            '1. **`VonmaxErpAutomator-Setup.exe` *(Khuyên dùng)***: Tải 1 file duy nhất này về và **nhấp đúp mở là tự cài đặt, tự tạo biểu tượng ngoài màn hình Desktop & Start Menu và tự bật ứng dụng chạy luôn ngay lập tức** (không cần quyền Admin, không cần tải thêm bất kỳ thư viện nào).',
+            '2. **`VonmaxErpAutomator-Portable.exe` *(Bản chạy trực tiếp không cài đặt)***: 1 file `.exe` độc lập duy nhất đã nhúng sẵn toàn bộ giao diện, icon, bộ đọc/ghi Excel và quy tắc Mã SP khách hàng — để ở đâu bấm mở chạy luôn ở đó.',
+            '',
+            '### Cập nhật tự động cho máy đã cài từ trước:',
+            '- Trên các máy đã mở sẵn phần mềm, chỉ cần bấm nút màu xanh dương **"Cập nhật bản mới"** ở góc trên bên phải là phần mềm tự tải bản `{TAG}` này về nâng cấp và khởi động lại ngay (giữ nguyên 100% lịch sử đơn hàng & cấu hình riêng).',
+            '',
+            '### Tính năng tích hợp sẵn:',
+            '- Tự động nhập Đơn đặt hàng khách hàng (`COPI06`) từ Excel (`.xlsx`) vào **Digiwin Workflow ERP iGP**.',
+            '- Tự động tách lượt nhập tuần tự theo từng Khách hàng và tự ghi `Loại ĐĐH` + `Mã ĐĐH` vào file Excel.',
+            '- Tích hợp sẵn quy tắc `PIONEER` (cắt từ dấu `/` + `4-`), `ESTEC / EVS / EVP / EIP` (lấy cụm số chính + `4-`) và bảng **Mã đặc biệt 1-1**.',
+            '- Tự động kiểm tra, sửa chuẩn và đọc ngược xác nhận **`Đơn vị = PCS`** và **`ĐV tính giá = KG`** trên từng dòng hàng.',
+            '- Đối soát khớp 100% `Tổng SL` trước khi lưu; dừng khẩn cấp tức thì bằng phím `ESC` hoặc `F12`.'
+          ) | ForEach-Object { $_.Replace('{TAG}', $tag) }
           [System.IO.File]::WriteAllLines($notesFile, $notesLines, [System.Text.UTF8Encoding]::new($false))
 
           $exists = $false
@@ -66,11 +82,11 @@ jobs:
           if ($LASTEXITCODE -eq 0) { $exists = $true }
 
           if ($exists) {
-            & gh release edit $tag --title $title --notes-file $notesFile
+            & gh release edit $tag --title $title --notes-file $notesFile --latest
             if ($LASTEXITCODE -ne 0) { throw "gh release edit failed" }
             & gh release upload $tag .\dist\VonmaxErpAutomator-Setup.exe .\dist\VonmaxErpAutomator-Portable.exe --clobber
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
           } else {
-            & gh release create $tag .\dist\VonmaxErpAutomator-Setup.exe .\dist\VonmaxErpAutomator-Portable.exe --title $title --notes-file $notesFile
+            & gh release create $tag .\dist\VonmaxErpAutomator-Setup.exe .\dist\VonmaxErpAutomator-Portable.exe --target $env:TARGET_SHA --title $title --notes-file $notesFile --latest
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
           }

@@ -107,6 +107,10 @@ namespace VonmaxErp.Core
                 if (cfg.SpecialItems == null) cfg.SpecialItems = new List<SpecialItemMapping>();
                 cfg.RulesInitialized = true;
                 if (cfg.ModuleSettings == null) cfg.ModuleSettings = new Dictionary<string, string>();
+
+                // Merge any newly pushed team CustomerRules & SpecialItems from shared/embedded default_rules.json
+                // without overwriting any rule or setting customized locally by this user
+                MergeMissingSharedRules(cfg, path);
                 return cfg;
             }
             catch
@@ -168,44 +172,72 @@ namespace VonmaxErp.Core
             if (target == null) return;
             try
             {
-                if (!string.IsNullOrEmpty(configPath))
+                string json = ReadBestAvailableSharedRulesJson(configPath);
+                if (!string.IsNullOrEmpty(json))
                 {
-                    string cfgDir = Path.GetDirectoryName(Path.GetFullPath(configPath));
-                    if (!string.IsNullOrEmpty(cfgDir))
-                    {
-                        string localRules = Path.Combine(cfgDir, "default_rules.json");
-                        if (File.Exists(localRules))
-                        {
-                            ItemCodeRuleEngine.ImportRulesJson(target, File.ReadAllText(localRules, Encoding.UTF8));
-                            return;
-                        }
+                    ItemCodeRuleEngine.ImportRulesJson(target, json);
+                }
+            }
+            catch
+            {
+            }
+        }
 
-                        DirectoryInfo parent = Directory.GetParent(cfgDir);
-                        if (parent != null)
+        private static void MergeMissingSharedRules(AppConfig target, string configPath)
+        {
+            if (target == null) return;
+            try
+            {
+                string json = ReadBestAvailableSharedRulesJson(configPath);
+                if (string.IsNullOrEmpty(json)) return;
+
+                var sharedHolder = new AppConfig();
+                sharedHolder.CustomerRules.Clear();
+                sharedHolder.SpecialItems.Clear();
+                ItemCodeRuleEngine.ImportRulesJson(sharedHolder, json);
+
+                if (target.CustomerRules == null) target.CustomerRules = new List<CustomerItemRule>();
+                if (sharedHolder.CustomerRules != null)
+                {
+                    foreach (CustomerItemRule sr in sharedHolder.CustomerRules)
+                    {
+                        if (sr == null || string.IsNullOrEmpty((sr.CustomerPattern ?? "").Trim())) continue;
+                        bool exists = false;
+                        foreach (CustomerItemRule er in target.CustomerRules)
                         {
-                            string repoRules = Path.Combine(parent.FullName, "rules", "default_rules.json");
-                            if (File.Exists(repoRules))
+                            if (er != null && string.Equals((er.CustomerPattern ?? "").Trim(), sr.CustomerPattern.Trim(), StringComparison.OrdinalIgnoreCase))
                             {
-                                ItemCodeRuleEngine.ImportRulesJson(target, File.ReadAllText(repoRules, Encoding.UTF8));
-                                return;
+                                exists = true;
+                                break;
                             }
+                        }
+                        if (!exists)
+                        {
+                            target.CustomerRules.Add(sr.Clone());
                         }
                     }
                 }
 
-                // Fallback 3: Pure single-file .exe mode — read embedded VonmaxErp.default_rules.json from inside the .exe itself!
-                Assembly asm = typeof(AppConfig).Assembly;
-                using (Stream s = asm.GetManifestResourceStream(EmbeddedDefaultRulesResourceName))
+                if (target.SpecialItems == null) target.SpecialItems = new List<SpecialItemMapping>();
+                if (sharedHolder.SpecialItems != null)
                 {
-                    if (s != null)
+                    foreach (SpecialItemMapping sm in sharedHolder.SpecialItems)
                     {
-                        using (var sr = new StreamReader(s, Encoding.UTF8))
+                        if (sm == null || string.IsNullOrEmpty((sm.RawItemCode ?? "").Trim())) continue;
+                        bool exists = false;
+                        foreach (SpecialItemMapping em in target.SpecialItems)
                         {
-                            string embeddedJson = sr.ReadToEnd();
-                            if (!string.IsNullOrEmpty(embeddedJson))
+                            if (em != null &&
+                                string.Equals((em.CustomerPattern ?? "").Trim(), (sm.CustomerPattern ?? "").Trim(), StringComparison.OrdinalIgnoreCase) &&
+                                string.Equals((em.RawItemCode ?? "").Trim(), sm.RawItemCode.Trim(), StringComparison.OrdinalIgnoreCase))
                             {
-                                ItemCodeRuleEngine.ImportRulesJson(target, embeddedJson);
+                                exists = true;
+                                break;
                             }
+                        }
+                        if (!exists)
+                        {
+                            target.SpecialItems.Add(sm.Clone());
                         }
                     }
                 }
@@ -213,6 +245,45 @@ namespace VonmaxErp.Core
             catch
             {
             }
+        }
+
+        private static string ReadBestAvailableSharedRulesJson(string configPath)
+        {
+            if (!string.IsNullOrEmpty(configPath))
+            {
+                string cfgDir = Path.GetDirectoryName(Path.GetFullPath(configPath));
+                if (!string.IsNullOrEmpty(cfgDir))
+                {
+                    string localRules = Path.Combine(cfgDir, "default_rules.json");
+                    if (File.Exists(localRules))
+                    {
+                        return File.ReadAllText(localRules, Encoding.UTF8);
+                    }
+
+                    DirectoryInfo parent = Directory.GetParent(cfgDir);
+                    if (parent != null)
+                    {
+                        string repoRules = Path.Combine(parent.FullName, "rules", "default_rules.json");
+                        if (File.Exists(repoRules))
+                        {
+                            return File.ReadAllText(repoRules, Encoding.UTF8);
+                        }
+                    }
+                }
+            }
+
+            Assembly asm = typeof(AppConfig).Assembly;
+            using (Stream s = asm.GetManifestResourceStream(EmbeddedDefaultRulesResourceName))
+            {
+                if (s != null)
+                {
+                    using (var sr = new StreamReader(s, Encoding.UTF8))
+                    {
+                        return sr.ReadToEnd();
+                    }
+                }
+            }
+            return null;
         }
 
         public void Save(string path)

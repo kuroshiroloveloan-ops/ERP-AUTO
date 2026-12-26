@@ -61,6 +61,18 @@ namespace VonmaxErp.Core
             TargetErpCode = "";
             Note = "";
         }
+
+        public SpecialItemMapping Clone()
+        {
+            return new SpecialItemMapping
+            {
+                Enabled = Enabled,
+                CustomerPattern = CustomerPattern,
+                RawItemCode = RawItemCode,
+                TargetErpCode = TargetErpCode,
+                Note = Note
+            };
+        }
     }
 
     public class CustomerItemRule

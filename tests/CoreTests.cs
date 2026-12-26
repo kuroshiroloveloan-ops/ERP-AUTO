@@ -165,5 +165,88 @@ namespace VonmaxErp.Tests
                 if (Directory.Exists(isolatedDir)) Directory.Delete(isolatedDir, true);
             }
         }
+
+        [Fact]
+        public void GitHubAutoUpdater_ParsesLatestReleaseComparesVersionsAndValidatesPeBinary()
+        {
+            string sampleApiJson = @"
+            {
+              ""tag_name"": ""v1.0.12"",
+              ""name"": ""Vonmax ERP Automator v1.0.12"",
+              ""html_url"": ""https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/tag/v1.0.12"",
+              ""body"": ""Bổ sung quy tắc khách hàng mới"",
+              ""assets"": [
+                {
+                  ""name"": ""VonmaxErpAutomator-Portable.exe"",
+                  ""browser_download_url"": ""https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/download/v1.0.12/VonmaxErpAutomator-Portable.exe""
+                },
+                {
+                  ""name"": ""VonmaxErpAutomator-Setup.exe"",
+                  ""browser_download_url"": ""https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/download/v1.0.12/VonmaxErpAutomator-Setup.exe""
+                }
+              ]
+            }";
+
+            GitHubReleaseInfo info = GitHubAutoUpdater.ParseReleaseJson(sampleApiJson);
+            Assert.Equal("v1.0.12", info.TagName, "Parsed tag_name");
+            Assert.Contains("VonmaxErpAutomator-Portable.exe", info.PortableExeUrl, "Parsed Portable URL");
+            Assert.Contains("VonmaxErpAutomator-Setup.exe", info.SetupExeUrl, "Parsed Setup URL");
+
+            Assert.True(GitHubAutoUpdater.IsNewerVersionAvailable(new Version(1, 0, 3, 0), info.TagName), "v1.0.12 is newer than 1.0.3.0");
+            Assert.False(GitHubAutoUpdater.IsNewerVersionAvailable(new Version(1, 0, 12, 0), info.TagName), "v1.0.12 is NOT newer than 1.0.12.0");
+            Assert.False(GitHubAutoUpdater.IsNewerVersionAvailable(new Version(1, 1, 0, 0), info.TagName), "v1.0.12 is NOT newer than 1.1.0.0");
+
+            Assert.False(GitHubAutoUpdater.IsValidPeHeader(new byte[] { 0x3C, 0x68, 0x74, 0x6D }, 4), "HTML error bytes rejected");
+            Assert.False(GitHubAutoUpdater.IsValidPeHeader(new byte[] { 0x4D, 0x5A, 0x90, 0x00 }, 1024), "Truncated tiny file rejected");
+            var validPe = new byte[4096];
+            validPe[0] = 0x4D;
+            validPe[1] = 0x5A;
+            Assert.True(GitHubAutoUpdater.IsValidPeHeader(validPe, 2048), "Valid MZ PE binary accepted");
+        }
+
+        [Fact]
+        public void AppConfig_ExistingColleagueConfig_AutomaticallyMergesNewlyPushedSharedRulesOnUpgrade()
+        {
+            string tempRoot = Path.Combine(Path.GetTempPath(), "vonmax_merge_" + Guid.NewGuid().ToString("N"));
+            string rulesDir = Path.Combine(tempRoot, "rules");
+            string binDir = Path.Combine(tempRoot, "bin");
+            Directory.CreateDirectory(rulesDir);
+            Directory.CreateDirectory(binDir);
+            try
+            {
+                // 1. Colleague already has an existing config.json saved from an older release
+                string colleagueCfgPath = Path.Combine(binDir, "config.json");
+                var oldColleagueCfg = new AppConfig
+                {
+                    AutoConfirmAfterSave = true,
+                    LastOpenedExcelPath = @"D:\DonHangDongNghiep\24.Dec.xlsx"
+                };
+                oldColleagueCfg.Save(colleagueCfgPath);
+
+                // 2. Newer release ships an updated shared default_rules.json with a brand-new customer rule + special item
+                var updatedTeamCfg = new AppConfig();
+                updatedTeamCfg.CustomerRules.Add(new CustomerItemRule
+                {
+                    Enabled = true,
+                    CustomerPattern = "SONY VN",
+                    RuleMode = CustomerRuleModes.AfterDelimiter,
+                    Delimiter1 = "-",
+                    Note = "Rule mới đẩy lên Git"
+                });
+                ItemCodeRuleEngine.UpsertSpecialItem(updatedTeamCfg, "SONY VN", "SN-001-SPEC", "4-SONY-001-VIP", "Mã ĐB mới");
+                File.WriteAllText(Path.Combine(rulesDir, "default_rules.json"), ItemCodeRuleEngine.ExportRulesJson(updatedTeamCfg));
+
+                // 3. When colleague opens the updated app, their personal settings stay intact AND new team rules are merged automatically!
+                AppConfig reloaded = AppConfig.Load(colleagueCfgPath);
+                Assert.True(reloaded.AutoConfirmAfterSave, "Preserved colleague's AutoConfirmAfterSave");
+                Assert.Equal(@"D:\DonHangDongNghiep\24.Dec.xlsx", reloaded.LastOpenedExcelPath, "Preserved colleague's LastOpenedExcelPath");
+                Assert.Equal("4-ABC999", ItemCodeRuleEngine.Transform("SN-ABC999", "SONY VN", reloaded).ErpItemCode, "Merged new SONY VN customer rule");
+                Assert.Equal("4-SONY-001-VIP", ItemCodeRuleEngine.Transform("SN-001-SPEC", "SONY VN", reloaded).ErpItemCode, "Merged new SONY VN special item");
+            }
+            finally
+            {
+                if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
+            }
+        }
     }
 }

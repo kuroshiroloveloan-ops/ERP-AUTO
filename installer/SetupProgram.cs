@@ -12,8 +12,10 @@ using VonmaxErp.Core;
 [assembly: AssemblyProduct("Vonmax ERP Automator")]
 [assembly: AssemblyCopyright("Copyright © 2026 VIET NAM VONMAX CO., LTD")]
 [assembly: ComVisible(false)]
+#if !CUSTOM_BUILD_VERSION
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
+#endif
 
 namespace VonmaxErp.Setup
 {

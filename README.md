@@ -13,6 +13,10 @@ Tải 1 trong 2 file `.exe` đính kèm bên dưới và **bấm mở là chạy
 1. **`VonmaxErpAutomator-Setup.exe` *(Khuyên dùng)***: Bấm mở 1 lần là tự cài vào máy, tự tạo biểu tượng ngoài màn hình **Desktop** & **Start Menu**, và **tự bật ứng dụng chạy ngay lập tức** (không cần quyền Admin).
 2. **`VonmaxErpAutomator-Portable.exe` *(Bản chạy trực tiếp không cần cài)***: 1 file `.exe` duy nhất để ở đâu bấm mở chạy ngay ở đó.
 
+### Cơ chế Tự động Cập nhật 100%
+- **Tự động xuất bản Release khi Push code lên `main`**: Mỗi khi có bất kỳ cải tiến hay quy tắc mới nào được đẩy lên nhánh `main`, GitHub Actions tự động kiểm thử, đánh số phiên bản mới (`v1.0.x`) và cập nhật 2 file `.exe` mới nhất lên trang `releases/latest` (không cần tạo tag thủ công).
+- **Cập nhật 1-click ngay trong phần mềm**: Các máy đã cài đặt từ trước chỉ cần bấm nút **"Cập nhật bản mới"** ở góc trên bên phải của phần mềm là tự động tải bản mới nhất về nâng cấp và khởi động lại (giữ nguyên 100% lịch sử đơn hàng & cấu hình riêng, đồng thời tự gộp thêm các quy tắc Mã SP mới).
+
 ---
 
 ## Các cách chia sẻ khác cho đồng nghiệp
