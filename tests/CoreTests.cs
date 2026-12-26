@@ -132,5 +132,38 @@ namespace VonmaxErp.Tests
                 if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
             }
         }
+
+        [Fact]
+        public void SingleFileExe_EmbedsDefaultRulesResourceAndSetupInstallerExtractsCleanlyPreservingUserConfig()
+        {
+            string isolatedDir = Path.Combine(Path.GetTempPath(), "vonmax_singleexe_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(isolatedDir);
+            try
+            {
+                // 1. Even in an empty directory with NO config.json and NO external default_rules.json,
+                // AppConfig.Load reads embedded VonmaxErp.default_rules.json directly from inside the .exe!
+                string missingCfgPath = Path.Combine(isolatedDir, "sub", "config.json");
+                AppConfig cfg = AppConfig.Load(missingCfgPath);
+                Assert.True(AppConfig.HasEmbeddedDefaultRulesResource(), "VonmaxErp.default_rules.json is embedded inside assembly");
+                Assert.Equal("4-TYF7482-A", ItemCodeRuleEngine.Transform("TYF7482-A/VI", "PIONEER TPV", cfg).ErpItemCode, "Pioneer rule loaded in single-file mode");
+                Assert.Equal("4-769311", ItemCodeRuleEngine.Transform("C12-769311", "ESTEC EVP", cfg).ErpItemCode, "ESTEC rule loaded in single-file mode");
+
+                // 2. SetupInstaller extracts embedded payload to target install folder while preserving existing user config.json
+                string installDir = Path.Combine(isolatedDir, "InstalledApp");
+                Directory.CreateDirectory(installDir);
+                string existingUserCfg = Path.Combine(installDir, "config.json");
+                File.WriteAllText(existingUserCfg, "{\"DefaultOrderType\":\"2201\",\"TargetUnit\":\"PCS\",\"TargetPricingUnit\":\"KG\",\"AutoConfirmAfterSave\":true}");
+
+                byte[] dummyExePayload = new byte[] { 0x4D, 0x5A, 0x50, 0x00, 0x03 };
+                string installedExe = SetupInstaller.InstallPayloadBytes(installDir, dummyExePayload, null);
+                Assert.True(File.Exists(installedExe), "SetupInstaller wrote VonmaxErpAutomator.exe");
+                Assert.Equal(5, new FileInfo(installedExe).Length, "Payload bytes written intact");
+                Assert.True(AppConfig.Load(existingUserCfg).AutoConfirmAfterSave, "Upgrade preserved user's existing config.json");
+            }
+            finally
+            {
+                if (Directory.Exists(isolatedDir)) Directory.Delete(isolatedDir, true);
+            }
+        }
     }
 }

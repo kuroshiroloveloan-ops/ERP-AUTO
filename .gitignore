@@ -1,7 +1,8 @@
-# Chỉ giữ lại file thực thi độc lập VonmaxErpAutomator.exe để người khác tải về dùng được ngay;
-# loại bỏ hoàn toàn cấu hình cá nhân, lịch sử log, và file tạm.
+# Chỉ giữ lại file thực thi độc lập VonmaxErpAutomator.exe để người khác tải repo về dùng được ngay;
+# loại bỏ hoàn toàn cấu hình cá nhân, lịch sử log, thư mục build release tạm và file Excel tạm.
 bin/*
 !bin/VonmaxErpAutomator.exe
+dist/
 logs/
 .superpowers/
 *.pdb

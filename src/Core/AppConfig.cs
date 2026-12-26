@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Web.Script.Serialization;
 
@@ -8,6 +9,7 @@ namespace VonmaxErp.Core
 {
     public class AppConfig
     {
+        public const string EmbeddedDefaultRulesResourceName = "VonmaxErp.default_rules.json";
         public string DefaultOrderType { get; set; }
         public string DefaultCustomerCode { get; set; }
         public string ItemPrefix { get; set; }
@@ -145,28 +147,66 @@ namespace VonmaxErp.Core
             }
         }
 
-        private static void TrySeedFromSharedDefaultRules(AppConfig target, string configPath)
+        public static bool HasEmbeddedDefaultRulesResource()
         {
-            if (target == null || string.IsNullOrEmpty(configPath)) return;
             try
             {
-                string cfgDir = Path.GetDirectoryName(Path.GetFullPath(configPath));
-                if (string.IsNullOrEmpty(cfgDir)) return;
-
-                string localRules = Path.Combine(cfgDir, "default_rules.json");
-                if (File.Exists(localRules))
+                Assembly asm = typeof(AppConfig).Assembly;
+                using (Stream s = asm.GetManifestResourceStream(EmbeddedDefaultRulesResourceName))
                 {
-                    ItemCodeRuleEngine.ImportRulesJson(target, File.ReadAllText(localRules, Encoding.UTF8));
-                    return;
+                    return s != null && s.Length > 0;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void TrySeedFromSharedDefaultRules(AppConfig target, string configPath)
+        {
+            if (target == null) return;
+            try
+            {
+                if (!string.IsNullOrEmpty(configPath))
+                {
+                    string cfgDir = Path.GetDirectoryName(Path.GetFullPath(configPath));
+                    if (!string.IsNullOrEmpty(cfgDir))
+                    {
+                        string localRules = Path.Combine(cfgDir, "default_rules.json");
+                        if (File.Exists(localRules))
+                        {
+                            ItemCodeRuleEngine.ImportRulesJson(target, File.ReadAllText(localRules, Encoding.UTF8));
+                            return;
+                        }
+
+                        DirectoryInfo parent = Directory.GetParent(cfgDir);
+                        if (parent != null)
+                        {
+                            string repoRules = Path.Combine(parent.FullName, "rules", "default_rules.json");
+                            if (File.Exists(repoRules))
+                            {
+                                ItemCodeRuleEngine.ImportRulesJson(target, File.ReadAllText(repoRules, Encoding.UTF8));
+                                return;
+                            }
+                        }
+                    }
                 }
 
-                DirectoryInfo parent = Directory.GetParent(cfgDir);
-                if (parent != null)
+                // Fallback 3: Pure single-file .exe mode — read embedded VonmaxErp.default_rules.json from inside the .exe itself!
+                Assembly asm = typeof(AppConfig).Assembly;
+                using (Stream s = asm.GetManifestResourceStream(EmbeddedDefaultRulesResourceName))
                 {
-                    string repoRules = Path.Combine(parent.FullName, "rules", "default_rules.json");
-                    if (File.Exists(repoRules))
+                    if (s != null)
                     {
-                        ItemCodeRuleEngine.ImportRulesJson(target, File.ReadAllText(repoRules, Encoding.UTF8));
+                        using (var sr = new StreamReader(s, Encoding.UTF8))
+                        {
+                            string embeddedJson = sr.ReadToEnd();
+                            if (!string.IsNullOrEmpty(embeddedJson))
+                            {
+                                ItemCodeRuleEngine.ImportRulesJson(target, embeddedJson);
+                            }
+                        }
                     }
                 }
             }

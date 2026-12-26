@@ -1,10 +1,21 @@
 # Vonmax ERP Automator
 
-Ứng dụng Windows Desktop chạy **độc lập 100% Offline** (không phụ thuộc AI, Internet hay thư viện cài ngoài) giúp tự động hóa nhập liệu từ file Excel **Bảng sắp xếp đơn hàng kinh doanh (`.xlsx`)** vào hệ thống **Digiwin Workflow ERP iGP**.
+Ứng dụng Windows Desktop chạy **độc lập 100% Offline** (đóng gói gọn toàn bộ giao diện, icon, bộ đọc/ghi Excel, quy tắc Mã SP và bộ điều khiển ERP vào **1 file `.exe` duy nhất** — không cần Node, Electron hay tải thêm bất kỳ thư viện nào) giúp tự động hóa nhập liệu từ file Excel **Bảng sắp xếp đơn hàng kinh doanh (`.xlsx`)** vào hệ thống **Digiwin Workflow ERP iGP**.
 
 ---
 
-## Cách tải từ GitHub và gửi cho đồng nghiệp sử dụng ngay
+## Tải ngay 1 File `.EXE` duy nhất (Mục Releases trên GitHub)
+
+Bất kỳ máy tính Windows 10/11 nào chỉ cần vào trang **Releases**:
+👉 **https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/latest**
+
+Tải 1 trong 2 file `.exe` đính kèm bên dưới và **bấm mở là chạy luôn ngay lập tức**:
+1. **`VonmaxErpAutomator-Setup.exe` *(Khuyên dùng)***: Bấm mở 1 lần là tự cài vào máy, tự tạo biểu tượng ngoài màn hình **Desktop** & **Start Menu**, và **tự bật ứng dụng chạy ngay lập tức** (không cần quyền Admin).
+2. **`VonmaxErpAutomator-Portable.exe` *(Bản chạy trực tiếp không cần cài)***: 1 file `.exe` duy nhất để ở đâu bấm mở chạy ngay ở đó.
+
+---
+
+## Các cách chia sẻ khác cho đồng nghiệp
 
 Dự án đã được đóng gói để **bất kỳ máy Windows 10/11 nào cũng mở dùng được ngay mà không cần cài thêm phần mềm lập trình**:
 

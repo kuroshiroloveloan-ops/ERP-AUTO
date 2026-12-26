@@ -1,6 +1,7 @@
 ﻿param(
     [switch]$Test,
-    [switch]$BuildApp = $true
+    [switch]$BuildApp = $true,
+    [switch]$Release
 )
 
 $ErrorActionPreference = "Stop"
@@ -23,14 +24,21 @@ $refs = @(
     "/r:System.Windows.Forms.dll"
 )
 
-$srcFiles = @(Get-ChildItem (Join-Path $root "src") -Recurse -Filter "*.cs" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-$icoFile  = Join-Path $root "assets\app.ico"
-$iconArgs = @()
+$srcFiles     = @(Get-ChildItem (Join-Path $root "src") -Recurse -Filter "*.cs" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+$icoFile      = Join-Path $root "assets\app.ico"
+$manifestFile = Join-Path $root "assets\app.manifest"
+$rulesFile    = Join-Path $root "rules\default_rules.json"
+
+$embedArgs = @()
 if (Test-Path $icoFile) {
-    $iconArgs = @(
-        "/win32icon:$icoFile",
-        "/resource:$icoFile,VonmaxErp.app.ico"
-    )
+    $embedArgs += "/win32icon:$icoFile"
+    $embedArgs += "/resource:$icoFile,VonmaxErp.app.ico"
+}
+if (Test-Path $manifestFile) {
+    $embedArgs += "/win32manifest:$manifestFile"
+}
+if (Test-Path $rulesFile) {
+    $embedArgs += "/resource:$rulesFile,VonmaxErp.default_rules.json"
 }
 
 if ($Test) {
@@ -38,7 +46,7 @@ if ($Test) {
     $testFiles = @(Get-ChildItem (Join-Path $root "tests") -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName })
     $allTestSrc = $srcNoMain + $testFiles
     $testExe = Join-Path $bin "VonmaxErpTests.exe"
-    & $csc /nologo /utf8output /target:exe "/out:$testExe" @refs @iconArgs @allTestSrc
+    & $csc /nologo /utf8output /target:exe "/out:$testExe" @refs @embedArgs @allTestSrc
     if ($LASTEXITCODE -ne 0) {
         throw "Test compilation failed with exit code $LASTEXITCODE"
     }
@@ -48,11 +56,47 @@ if ($Test) {
     }
 }
 
-if ($BuildApp -and -not $Test) {
+if (($BuildApp -and -not $Test) -or $Release) {
     $appExe = Join-Path $bin "VonmaxErpAutomator.exe"
-    & $csc /nologo /utf8output /target:winexe "/out:$appExe" @refs @iconArgs @srcFiles
+    & $csc /nologo /utf8output /optimize+ /target:winexe "/out:$appExe" @refs @embedArgs @srcFiles
     if ($LASTEXITCODE -ne 0) {
         throw "App compilation failed with exit code $LASTEXITCODE"
     }
-    Write-Host "Built successfully: $appExe"
+    Write-Host "Built standalone single-file app: $appExe"
+}
+
+if ($Release) {
+    $dist = Join-Path $root "dist"
+    New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+    $appExe = Join-Path $bin "VonmaxErpAutomator.exe"
+    $portableExe = Join-Path $dist "VonmaxErpAutomator-Portable.exe"
+    Copy-Item -Path $appExe -Destination $portableExe -Force
+    Write-Host "Built single-file Portable EXE: $portableExe ($((Get-Item $portableExe).Length) bytes)"
+
+    $setupExe = Join-Path $dist "VonmaxErpAutomator-Setup.exe"
+    $setupSrc = @(
+        (Join-Path $root "installer\SetupProgram.cs"),
+        (Join-Path $root "src\Core\SetupInstaller.cs")
+    )
+    $setupArgs = @(
+        "/r:System.dll",
+        "/r:System.Core.dll",
+        "/r:System.Drawing.dll",
+        "/r:System.Windows.Forms.dll",
+        "/resource:$appExe,VonmaxSetup.Payload.exe"
+    )
+    if (Test-Path $icoFile) {
+        $setupArgs += "/win32icon:$icoFile"
+        $setupArgs += "/resource:$icoFile,VonmaxSetup.app.ico"
+    }
+    if (Test-Path $manifestFile) {
+        $setupArgs += "/win32manifest:$manifestFile"
+    }
+
+    & $csc /nologo /utf8output /optimize+ /target:winexe "/out:$setupExe" @setupArgs @setupSrc
+    if ($LASTEXITCODE -ne 0) {
+        throw "Setup installer compilation failed with exit code $LASTEXITCODE"
+    }
+    Write-Host "Built single-file Setup Installer EXE: $setupExe ($((Get-Item $setupExe).Length) bytes)"
 }

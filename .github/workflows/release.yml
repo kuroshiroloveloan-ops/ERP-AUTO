@@ -1,0 +1,116 @@
+name: Build and Publish Windows EXE Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Tên phiên bản Release (ví dụ: v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run full automated test suite
+        shell: powershell
+        run: |
+          .\build.ps1 -Test
+
+      - name: Build single-file Setup & Portable Windows EXE
+        shell: powershell
+        run: |
+          .\build.ps1 -Release
+          Get-ChildItem .\dist\*.exe | Select-Object Name, Length | Format-Table -AutoSize
+
+      - name: Publish GitHub Release with Single-File EXE Assets
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag_name }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+          $tag = if (-not [string]::IsNullOrWhiteSpace($env:INPUT_TAG)) { $env:INPUT_TAG.Trim() } else { $env:REF_NAME.Trim() }
+          if (-not $tag.StartsWith("v")) { $tag = "v$tag" }
+
+          $headers = @{
+            "Authorization"        = "Bearer $($env:GH_TOKEN)"
+            "Accept"               = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+            "User-Agent"           = "VonmaxErpAutomator-ReleaseWorkflow"
+          }
+
+          $notes = @(
+            "## Vonmax ERP Automator ($tag) — Bản cài đặt 1 File `.exe` duy nhất (Chạy ngay không cần cài thêm thư viện)",
+            "",
+            "### Tải về & Sử dụng ngay (Chọn 1 trong 2 file bên dưới):",
+            "1. **`VonmaxErpAutomator-Setup.exe` *(Khuyên dùng)***: Bấm mở 1 lần là **tự cài vào máy, tự tạo biểu tượng ngoài màn hình Desktop & Start Menu và tự bật phần mềm chạy luôn ngay lập tức** (không cần quyền Admin, không cần tải thêm bất kỳ thư viện nào).",
+            "2. **`VonmaxErpAutomator-Portable.exe` *(Bản chạy trực tiếp không cài đặt)***: 1 file `.exe` độc lập duy nhất đã nhúng sẵn toàn bộ giao diện, icon, bộ đọc/ghi Excel và quy tắc Mã SP khách hàng — để ở đâu bấm mở là chạy luôn ở đó.",
+            "",
+            "### Tính năng tích hợp sẵn:",
+            "- Tự động nhập Đơn đặt hàng khách hàng (`COPI06`) từ Excel vào **Digiwin Workflow ERP iGP**.",
+            "- Tự động tách lượt nhập tuần tự theo từng Khách hàng và tự ghi `Loại ĐĐH` + `Mã ĐĐH` vào file Excel.",
+            "- Tích hợp sẵn quy tắc `PIONEER` (cắt từ dấu `/` + `4-`), `ESTEC / EVS / EVP / EIP` (lấy cụm số chính + `4-`) và bảng **Mã đặc biệt 1-1**.",
+            "- Tự động kiểm tra, sửa chuẩn và đọc ngược xác nhận **`Đơn vị = PCS`** và **`ĐV tính giá = KG`** trên từng dòng hàng.",
+            "- Đối soát khớp 100% `Tổng SL` trước khi lưu; dừng khẩn cấp tức thì bằng phím `ESC` hoặc `F12`."
+          ) -join "`n"
+
+          $release = $null
+          try {
+            $release = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$($env:REPO)/releases/tags/$tag" -Headers $headers
+            Write-Host "Found existing release id=$($release.id) for tag $tag; updating body..."
+            $patchBody = @{
+              name       = "Vonmax ERP Automator $tag (Single-File .EXE)"
+              body       = $notes
+              draft      = $false
+              prerelease = $false
+            } | ConvertTo-Json -Depth 5
+            $release = Invoke-RestMethod -Method Patch -Uri "https://api.github.com/repos/$($env:REPO)/releases/$($release.id)" -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($patchBody)) -ContentType "application/json; charset=utf-8"
+          } catch {
+            Write-Host "Creating new release for tag $tag..."
+            $createBody = @{
+              tag_name         = $tag
+              target_commitish = $env:TARGET_SHA
+              name             = "Vonmax ERP Automator $tag (Single-File .EXE)"
+              body             = $notes
+              draft            = $false
+              prerelease       = $false
+            } | ConvertTo-Json -Depth 5
+            $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$($env:REPO)/releases" -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($createBody)) -ContentType "application/json; charset=utf-8"
+          }
+
+          $uploadBase = ($release.upload_url -replace '\{\?.*$', '')
+          $exeFiles = Get-ChildItem -Path ".\dist\*.exe"
+          foreach ($f in $exeFiles) {
+            foreach ($existing in $release.assets) {
+              if ($existing.name -eq $f.Name) {
+                Write-Host "Removing old asset $($existing.name) (id=$($existing.id))..."
+                Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$($env:REPO)/releases/assets/$($existing.id)" -Headers $headers | Out-Null
+              }
+            }
+            $uploadUrl = "${uploadBase}?name=$([Uri]::EscapeDataString($f.Name))"
+            Write-Host "Uploading $($f.Name) ($($f.Length) bytes) -> $uploadUrl"
+            $uploadHeaders = @{
+              "Authorization"        = "Bearer $($env:GH_TOKEN)"
+              "Accept"               = "application/vnd.github+json"
+              "X-GitHub-Api-Version" = "2022-11-28"
+              "Content-Type"         = "application/vnd.microsoft.portable-executable"
+              "User-Agent"           = "VonmaxErpAutomator-ReleaseWorkflow"
+            }
+            $asset = Invoke-RestMethod -Method Post -Uri $uploadUrl -Headers $uploadHeaders -InFile $f.FullName
+            Write-Host "Uploaded asset: $($asset.browser_download_url)"
+          }

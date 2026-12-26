@@ -19,6 +19,21 @@ namespace VonmaxErp
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            if (args != null && args.Length > 0 && string.Equals(args[0], "--uninstall", StringComparison.OrdinalIgnoreCase))
+            {
+                DialogResult dr = MessageBox.Show(
+                    "Bạn có muốn gỡ bỏ biểu tượng Vonmax ERP Automator khỏi Desktop và Start Menu không?\r\n(Các file lịch sử đơn hàng CSV vẫn được giữ an toàn).",
+                    "Gỡ cài đặt Vonmax ERP Automator",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question);
+                if (dr == DialogResult.Yes)
+                {
+                    SetupInstaller.RemoveShortcutsAndUninstallRegistration();
+                    MessageBox.Show("Đã gỡ bỏ biểu tượng Vonmax ERP Automator thành công.", "Hoàn tất", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return;
+            }
+
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string configPath = Path.Combine(baseDir, "config.json");
             string logDir = Path.Combine(baseDir, "logs");
