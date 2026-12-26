@@ -19,19 +19,11 @@ Tải 1 trong 2 file `.exe` đính kèm bên dưới và **bấm mở là chạy
 
 ---
 
-## Các cách chia sẻ khác cho đồng nghiệp
-
-Dự án đã được đóng gói để **bất kỳ máy Windows 10/11 nào cũng mở dùng được ngay mà không cần cài thêm phần mềm lập trình**:
-
-### Cách 1: Tải từ GitHub (`Code -> Download ZIP` hoặc `git clone`)
+### Chia sẻ từ mã nguồn GitHub (`Code -> Download ZIP` hoặc `git clone`)
 1. Giải nén thư mục dự án ra máy tính (ví dụ: `D:\ERP-AUTO`).
 2. Nhấp đúp trực tiếp vào file **`Khoi_Dong_Vonmax_ERP_Automator.bat`** ở ngay thư mục ngoài cùng (hoặc chạy `bin\VonmaxErpAutomator.exe`):
    - File `.bat` tự động mở khóa bảo mật file tải từ Internet, tự biên dịch/kiểm tra bản mới nhất, **tự tạo biểu tượng ngoài màn hình Desktop** và mở ứng dụng ngay.
    - Toàn bộ quy tắc Mã SP khách hàng dùng chung nằm sẵn tại `rules/default_rules.json` (không chứa lịch sử hay đường dẫn file cá nhân).
-
-### Cách 2: Đóng gói gọn `.zip` ngay trong ứng dụng để gửi qua Zalo / Email
-- Ngay trên thanh tiêu đề trên cùng của phần mềm, bấm nút màu xanh lá **"Đóng gói gửi đồng nghiệp (.zip)"**.
-- Phần mềm sẽ xuất ra 1 file `.zip` gọn sạch (`~190 KB`) gồm `VonmaxErpAutomator.exe`, `Chay_Vonmax_ERP_Automator.bat`, `HUONG_DAN_NHANH.txt` và toàn bộ **Quy tắc Khách hàng & Mã đặc biệt** mới nhất của bạn (đã loại bỏ hoàn toàn đường dẫn cá nhân và lịch sử đơn đã nhập).
 
 ---
 

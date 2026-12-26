@@ -32,9 +32,11 @@ namespace VonmaxErp.Tests
                     IntPtr h = form.Handle;
                     Assert.True(h != IntPtr.Zero, "MainForm handle created");
                     Assert.Equal(2, form.ModuleTabCount, "2 tabs registered (COPI06 + COPI08 expansion slot)");
+                    Assert.Equal(2, form.HeaderActionButtonsCount, "Top header keeps only 2 action buttons (Cập nhật bản mới + Lịch sử đơn)");
 
                     Copi06ModuleView view = copi06.ActiveView;
                     Assert.True(view != null, "Copi06ModuleView instantiated");
+                    Assert.Equal(2, view.BottomActionButtonsCount, "Bottom bar keeps only Start + Stop buttons (Excel write-back is 100% automatic)");
                     Assert.True(view.IsConfigToolbarFullyVisible(), "All toolbar controls including ĐV=PCS, ĐV giá=KG and Kiểm tra COPI06 fit without clipping");
                     view.LoadExcelFile(sampleXlsx);
                     Assert.Equal(9, view.LoadedLineCount, "9 lines loaded into DataGridView from sample 23.Dec.xlsx");

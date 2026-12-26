@@ -63,11 +63,14 @@ namespace VonmaxErp.Core
             try
             {
                 string json = File.ReadAllText(path, Encoding.UTF8);
+                bool hadExplicitAutoWriteFalse = json.IndexOf("\"AutoWriteBackExcel\":false", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                 json.IndexOf("\"AutoWriteBackExcel\": false", StringComparison.OrdinalIgnoreCase) >= 0;
                 bool hadSchemaV2InFile = json.IndexOf("\"RuleSchemaVersion\":2", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                          json.IndexOf("\"RuleSchemaVersion\": 2", StringComparison.OrdinalIgnoreCase) >= 0;
                 var ser = new JavaScriptSerializer();
                 AppConfig cfg = ser.Deserialize<AppConfig>(json);
                 if (cfg == null) return new AppConfig();
+                if (!hadExplicitAutoWriteFalse) cfg.AutoWriteBackExcel = true;
                 if (string.IsNullOrEmpty(cfg.DefaultOrderType)) cfg.DefaultOrderType = "2201";
                 if (string.IsNullOrEmpty(cfg.DefaultCustomerCode)) cfg.DefaultCustomerCode = "YW01";
                 if (cfg.ItemPrefix == null) cfg.ItemPrefix = "4-";

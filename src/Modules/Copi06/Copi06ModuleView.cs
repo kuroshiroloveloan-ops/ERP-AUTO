@@ -61,10 +61,9 @@ namespace VonmaxErp.Modules.Copi06
 
         private Label _lblSummary;
         private DataGridView _grid;
+        private Panel _actBar;
         private Button _btnStart;
         private Button _btnStop;
-        private Button _btnCopyClip;
-        private Button _btnWriteExcel;
         private ProgressBar _progressBar;
 
         private List<Copi06OrderLine> _lines = new List<Copi06OrderLine>();
@@ -75,6 +74,20 @@ namespace VonmaxErp.Modules.Copi06
         public int LoadedLineCount
         {
             get { return _lines != null ? _lines.Count : 0; }
+        }
+
+        public int BottomActionButtonsCount
+        {
+            get
+            {
+                if (_actBar == null) return 0;
+                int count = 0;
+                foreach (Control c in _actBar.Controls)
+                {
+                    if (c is Button) count++;
+                }
+                return count;
+            }
         }
 
         public Copi06ModuleView(AppConfig config, string configPath, string auditLogDir, Action<string> logCallback)
@@ -270,13 +283,14 @@ namespace VonmaxErp.Modules.Copi06
             _grid = BuildGrid();
             root.Controls.Add(_grid, 0, 3);
 
-            // Row 4: Action bar
-            var actBar = new Panel { Dock = DockStyle.Fill };
-            _btnStart = CreateButton("▶ BẮT ĐẦU NHẬP VÀO COPI06", new Point(0, 6), new Size(235, 34), Color.FromArgb(22, 163, 74), Color.White);
+            // Row 4: Action bar (Excel write-back & clipboard backup are 100% automatic)
+            _actBar = new Panel { Dock = DockStyle.Fill };
+            var actBar = _actBar;
+            _btnStart = CreateButton("▶ BẮT ĐẦU NHẬP VÀO COPI06", new Point(0, 6), new Size(245, 34), Color.FromArgb(22, 163, 74), Color.White);
             _btnStart.Font = new Font("Segoe UI", 9.75f, FontStyle.Bold);
             _btnStart.Click += delegate { StartAutomationAsync(); };
 
-            _btnStop = CreateButton("■ DỪNG (ESC / F12)", new Point(243, 6), new Size(150, 34), Color.FromArgb(220, 38, 38), Color.White);
+            _btnStop = CreateButton("■ DỪNG (ESC / F12)", new Point(253, 6), new Size(156, 34), Color.FromArgb(220, 38, 38), Color.White);
             _btnStop.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
             _btnStop.Enabled = false;
             _btnStop.Click += delegate
@@ -287,23 +301,13 @@ namespace VonmaxErp.Modules.Copi06
 
             _progressBar = new ProgressBar
             {
-                Location = new Point(402, 11),
-                Size = new Size(165, 24),
+                Location = new Point(418, 11),
+                Size = new Size(550, 24),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
 
-            _btnCopyClip = CreateButton("Copy cột Loại + Mã ĐĐH", new Point(576, 6), new Size(185, 34), Color.FromArgb(224, 242, 254), Color.FromArgb(3, 105, 161));
-            _btnCopyClip.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            _btnCopyClip.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-            _btnCopyClip.Click += delegate { CopyColumnsLMToClipboard(); };
-
-            _btnWriteExcel = CreateButton("Ghi Mã ĐĐH vào file Excel", new Point(768, 6), new Size(200, 34), Color.FromArgb(30, 64, 175), Color.White);
-            _btnWriteExcel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            _btnWriteExcel.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-            _btnWriteExcel.Click += delegate { WriteAssignedOrderNosBackToExcel(); };
-
             actBar.Width = 970;
-            actBar.Controls.AddRange(new Control[] { _btnStart, _btnStop, _progressBar, _btnCopyClip, _btnWriteExcel });
+            actBar.Controls.AddRange(new Control[] { _btnStart, _btnStop, _progressBar });
             root.Controls.Add(actBar, 0, 4);
 
             Controls.Add(root);
@@ -963,75 +967,6 @@ namespace VonmaxErp.Modules.Copi06
             }
         }
 
-        private void CopyColumnsLMToClipboard()
-        {
-            if (_lines == null || _lines.Count == 0) return;
-            if (!_lines.Any(l => !string.IsNullOrEmpty(l.GetEffectiveErpOrderNo())))
-            {
-                MessageBox.Show(this, "Hiện chưa có dòng nào có Mã ĐĐH ERP để copy!", "Chưa có Mã ĐĐH", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            SaveControlsIntoConfig();
-            string clip = Copi06OrderParser.BuildColumnsLMClipboardText(_lines, _config.DefaultOrderType);
-            if (string.IsNullOrEmpty(clip)) return;
-
-            Clipboard.SetText(clip);
-            int firstRow = _lines.Min(l => l.ExcelRow);
-            AppendLog(string.Format("Đã copy cột L..M (từ dòng #{0}) vào Clipboard -> Mở WPS Office chọn ô L{0} và nhấn Ctrl+V để dán!", firstRow));
-            MessageBox.Show(this,
-                string.Format("Đã copy dữ liệu 2 cột [Loại ĐĐH | Mã ĐĐH] vào bộ nhớ tạm!\r\n\r\nBạn chỉ cần chuyển sang WPS Office, click vào ô L{0} và nhấn Ctrl+V.", firstRow),
-                "Đã Copy Mã ĐĐH", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-
-        private void WriteAssignedOrderNosBackToExcel()
-        {
-            string filePath = _txtFilePath.Text.Trim();
-            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
-
-            SaveControlsIntoConfig();
-            List<XlsxCellUpdate> updates = Copi06OrderParser.BuildExcelWriteUpdates(_lines, _config.DefaultOrderType);
-            if (updates.Count == 0)
-            {
-                MessageBox.Show(this, "Chưa có Mã ĐĐH mới nào phát sinh trong phiên này để ghi vào file Excel.",
-                    "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            string sheetName = _cmbSheet.SelectedItem != null ? _cmbSheet.SelectedItem.ToString() : null;
-            try
-            {
-                XlsxWorkbook.WriteCells(filePath, sheetName, updates);
-                foreach (Copi06OrderLine l in _lines)
-                {
-                    if (!string.IsNullOrEmpty(l.AssignedErpOrderNo))
-                    {
-                        l.ExistingOrderType = l.GetEffectiveOrderType(_config.DefaultOrderType);
-                        l.ExistingErpOrderNo = l.AssignedErpOrderNo;
-                    }
-                }
-                AppendLog(string.Format("Đã ghi trực tiếp {0} ô (cột Loại ĐĐH & Mã ĐĐH) vào file [{1}] thành công!", updates.Count, Path.GetFileName(filePath)));
-                MessageBox.Show(this, "Đã ghi cột Loại ĐĐH (cột L) và Mã ĐĐH (cột M) vào file Excel thành công!",
-                    "Ghi Excel thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            catch (IOException)
-            {
-                int firstRow = _lines.Count > 0 ? _lines.Min(l => l.ExcelRow) : 5;
-                DialogResult dr = MessageBox.Show(this,
-                    "File Excel hiện đang mở trên WPS Office / Excel nên Windows khóa quyền ghi trực tiếp.\r\n\r\n" +
-                    string.Format("• Bấm [Yes] để Copy ngay 2 cột Loại ĐĐH + Mã ĐĐH rồi bạn sang WPS nhấn Ctrl+V tại ô L{0} (nhanh nhất, không cần đóng WPS).\r\n", firstRow) +
-                    "• Hoặc đóng file trên WPS rồi bấm 'Ghi Mã ĐĐH vào file Excel' lại.",
-                    "File đang mở trên WPS Office", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
-                if (dr == DialogResult.Yes)
-                {
-                    CopyColumnsLMToClipboard();
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, "Lỗi khi ghi file Excel:\r\n" + ex.Message, "Lỗi ghi file", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
-
         public bool IsAutomationRunning
         {
             get { return _isRunning; }
@@ -1059,8 +994,6 @@ namespace VonmaxErp.Modules.Copi06
         {
             _btnStart.Enabled = !running;
             _btnStop.Enabled = running;
-            _btnWriteExcel.Enabled = !running;
-            _btnCopyClip.Enabled = !running;
             if (_fileBar != null) _fileBar.Enabled = !running;
             if (_cfgBar != null) _cfgBar.Enabled = !running;
             if (_selBar != null) _selBar.Enabled = !running;

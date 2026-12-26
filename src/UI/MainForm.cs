@@ -16,6 +16,7 @@ namespace VonmaxErp.UI
         private readonly string _configPath;
         private readonly string _auditLogDir;
         private readonly IList<IErpModule> _modules;
+        private Panel _headerPanel;
         private TabControl _tabControl;
         private TextBox _txtLog;
         private Button _btnCheckUpdate;
@@ -24,6 +25,20 @@ namespace VonmaxErp.UI
         public int ModuleTabCount
         {
             get { return _tabControl != null ? _tabControl.TabPages.Count : 0; }
+        }
+
+        public int HeaderActionButtonsCount
+        {
+            get
+            {
+                if (_headerPanel == null) return 0;
+                int count = 0;
+                foreach (Control c in _headerPanel.Controls)
+                {
+                    if (c is Button) count++;
+                }
+                return count;
+            }
         }
 
         public MainForm(AppConfig config, string configPath, string auditLogDir, IList<IErpModule> modules)
@@ -63,29 +78,30 @@ namespace VonmaxErp.UI
         private void BuildShell(IList<IErpModule> modules)
         {
             // Top header banner
-            var header = new Panel
+            _headerPanel = new Panel
             {
                 Dock = DockStyle.Top,
                 Height = 46,
                 BackColor = Color.FromArgb(15, 23, 42),
                 Padding = new Padding(14, 0, 14, 0)
             };
+            var header = _headerPanel;
 
             string verDisplay = GitHubAutoUpdater.FormatShortVersion(GitHubAutoUpdater.GetCurrentAppVersion());
             var lblBrand = new Label
             {
-                Text = "VONMAX ERP AUTOMATOR v" + verDisplay + "  |  Workflow ERP iGP",
+                Text = "VONMAX ERP AUTOMATOR v" + verDisplay + "   |   Workflow ERP iGP (Chạy độc lập Offline)",
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 10.75f, FontStyle.Bold),
                 AutoSize = true,
-                Location = new Point(12, 13)
+                Location = new Point(14, 12)
             };
 
             _btnCheckUpdate = new Button
             {
                 Text = "Cập nhật bản mới",
-                Size = new Size(138, 28),
-                Location = new Point(474, 9),
+                Size = new Size(158, 28),
+                Location = new Point(758, 9),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
@@ -95,25 +111,11 @@ namespace VonmaxErp.UI
             _btnCheckUpdate.FlatAppearance.BorderColor = Color.FromArgb(147, 197, 253);
             _btnCheckUpdate.Click += delegate { CheckAndApplyGitHubUpdateAsync(); };
 
-            var btnShareZip = new Button
-            {
-                Text = "Đóng gói gửi ĐN (.zip)",
-                Size = new Size(162, 28),
-                Location = new Point(618, 9),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                BackColor = Color.FromArgb(22, 101, 52),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
-            };
-            btnShareZip.FlatAppearance.BorderColor = Color.FromArgb(74, 222, 128);
-            btnShareZip.Click += delegate { ExportPortableZipForColleague(); };
-
             var btnHistory = new Button
             {
-                Text = "Lịch sử đơn (CSV)",
-                Size = new Size(140, 28),
-                Location = new Point(786, 9),
+                Text = "Lịch sử đơn đã nhập (CSV)",
+                Size = new Size(174, 28),
+                Location = new Point(924, 9),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = Color.FromArgb(51, 65, 85),
                 ForeColor = Color.White,
@@ -123,26 +125,10 @@ namespace VonmaxErp.UI
             btnHistory.FlatAppearance.BorderColor = Color.FromArgb(100, 116, 139);
             btnHistory.Click += delegate { OpenHistoryFolder(); };
 
-            var btnDesktop = new Button
-            {
-                Text = "Tạo biểu tượng Desktop",
-                Size = new Size(164, 28),
-                Location = new Point(932, 9),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                BackColor = Color.FromArgb(14, 116, 144),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
-            };
-            btnDesktop.FlatAppearance.BorderColor = Color.FromArgb(56, 189, 248);
-            btnDesktop.Click += delegate { CreateShortcutOnDesktop(); };
-
             header.Width = 1110;
             header.Controls.Add(lblBrand);
             header.Controls.Add(_btnCheckUpdate);
-            header.Controls.Add(btnShareZip);
             header.Controls.Add(btnHistory);
-            header.Controls.Add(btnDesktop);
 
             // Resizable SplitContainer between Module Tabs (top) and Log Console (bottom)
             var split = new SplitContainer
@@ -367,47 +353,6 @@ namespace VonmaxErp.UI
             worker.Start();
         }
 
-        private void ExportPortableZipForColleague()
-        {
-            try
-            {
-                using (var sfd = new SaveFileDialog())
-                {
-                    sfd.Title = "Xuất gói phần mềm gọn sạch (.zip) để gửi cho đồng nghiệp";
-                    sfd.Filter = "Gói chia sẻ ZIP (*.zip)|*.zip";
-                    sfd.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                    sfd.FileName = string.Format("VonmaxErpAutomator_{0:yyyyMMdd}.zip", DateTime.Now);
-
-                    if (sfd.ShowDialog(this) != DialogResult.OK) return;
-
-                    string exePath = Assembly.GetExecutingAssembly().Location;
-                    AppConfig latestCfg = File.Exists(_configPath) ? AppConfig.Load(_configPath) : _config;
-                    latestCfg.SyncSharedDefaultRulesIfPresent(_configPath);
-                    PortablePackageBuilder.BuildShareableZip(sfd.FileName, exePath, latestCfg);
-
-                    AppendLog("Đã tạo gói .zip chia sẻ cho đồng nghiệp (kèm sẵn quy tắc Mã SP, không chứa lịch sử/đường dẫn cá nhân): " + sfd.FileName);
-                    DialogResult openFolder = MessageBox.Show(
-                        this,
-                        "Đã đóng gói thành công file:\r\n" + sfd.FileName + "\r\n\r\n" +
-                        "• Gói đã bao gồm sẵn chương trình chạy ngay, hướng dẫn sử dụng và toàn bộ Quy tắc Mã SP & Mã đặc biệt.\r\n" +
-                        "• Không chứa lịch sử đơn hàng hay đường dẫn file cá nhân của máy bạn.\r\n\r\n" +
-                        "Bạn có muốn mở thư mục chứa file .zip này để gửi ngay qua Zalo / Email không?",
-                        "Đóng gói chia sẻ thành công",
-                        MessageBoxButtons.YesNo,
-                        MessageBoxIcon.Information);
-
-                    if (openFolder == DialogResult.Yes)
-                    {
-                        Process.Start("explorer.exe", "/select,\"" + sfd.FileName + "\"");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, "Không tạo được gói .zip chia sẻ:\r\n" + ex.Message, "Lỗi đóng gói", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
-
         private void OpenHistoryFolder()
         {
             try
@@ -418,25 +363,6 @@ namespace VonmaxErp.UI
             catch (Exception ex)
             {
                 MessageBox.Show(this, "Không mở được thư mục lịch sử:\r\n" + ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-        }
-
-        private void CreateShortcutOnDesktop()
-        {
-            try
-            {
-                string exePath = Assembly.GetExecutingAssembly().Location;
-                string lnk = DesktopShortcutHelper.CreateDesktopShortcut(
-                    exePath,
-                    "Vonmax ERP Automator",
-                    "Tự động nhập Đơn đặt hàng COPI06 & ERP Vonmax");
-                AppendLog("Đã tạo biểu tượng ngoài màn hình Desktop: " + lnk);
-                MessageBox.Show(this, "Đã tạo biểu tượng 'Vonmax ERP Automator' ngoài màn hình Desktop thành công!",
-                    "Hoàn tất", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, "Không tạo được biểu tượng Desktop:\r\n" + ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
