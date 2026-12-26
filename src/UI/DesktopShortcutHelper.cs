@@ -3,7 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace VonmaxErp.UI
+namespace DigiFlowErp.UI
 {
     public static class DesktopShortcutHelper
     {

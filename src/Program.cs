@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
-using VonmaxErp.Core;
-using VonmaxErp.Modules.Copi06;
-using VonmaxErp.Modules.Copi08;
-using VonmaxErp.UI;
-using VonmaxErp.Win32;
+using DigiFlowErp.Core;
+using DigiFlowErp.Modules.Copi06;
+using DigiFlowErp.Modules.Copi08;
+using DigiFlowErp.UI;
+using DigiFlowErp.Win32;
 
-namespace VonmaxErp
+namespace DigiFlowErp
 {
     public static class Program
     {
@@ -22,14 +22,14 @@ namespace VonmaxErp
             if (args != null && args.Length > 0 && string.Equals(args[0], "--uninstall", StringComparison.OrdinalIgnoreCase))
             {
                 DialogResult dr = MessageBox.Show(
-                    "Bạn có muốn gỡ bỏ biểu tượng Vonmax ERP Automator khỏi Desktop và Start Menu không?\r\n(Các file lịch sử đơn hàng CSV vẫn được giữ an toàn).",
-                    "Gỡ cài đặt Vonmax ERP Automator",
+                    "Bạn có muốn gỡ bỏ biểu tượng DigiFlow ERP Automator khỏi Desktop và Start Menu không?\r\n(Các file lịch sử đơn hàng CSV vẫn được giữ an toàn).",
+                    "Gỡ cài đặt DigiFlow ERP Automator",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question);
                 if (dr == DialogResult.Yes)
                 {
                     SetupInstaller.RemoveShortcutsAndUninstallRegistration();
-                    MessageBox.Show("Đã gỡ bỏ biểu tượng Vonmax ERP Automator thành công.", "Hoàn tất", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("Đã gỡ bỏ biểu tượng DigiFlow ERP Automator thành công.", "Hoàn tất", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 return;
             }

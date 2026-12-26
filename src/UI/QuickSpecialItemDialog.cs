@@ -1,9 +1,9 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
-using VonmaxErp.Core;
+using DigiFlowErp.Core;
 
-namespace VonmaxErp.UI
+namespace DigiFlowErp.UI
 {
     public class QuickSpecialItemDialog : Form
     {

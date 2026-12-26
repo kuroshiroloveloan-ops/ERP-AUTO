@@ -4,10 +4,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
-using VonmaxErp.Core;
-using VonmaxErp.Win32;
+using DigiFlowErp.Core;
+using DigiFlowErp.Win32;
 
-namespace VonmaxErp.Modules.Copi06
+namespace DigiFlowErp.Modules.Copi06
 {
     public class Copi06FormMap
     {

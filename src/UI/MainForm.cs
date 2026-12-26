@@ -6,9 +6,9 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
-using VonmaxErp.Core;
+using DigiFlowErp.Core;
 
-namespace VonmaxErp.UI
+namespace DigiFlowErp.UI
 {
     public class MainForm : Form
     {
@@ -48,7 +48,7 @@ namespace VonmaxErp.UI
             _auditLogDir = auditLogDir;
             _modules = modules;
 
-            Text = "Vonmax ERP Automator — Tự động nhập liệu Digiwin Workflow ERP iGP";
+            Text = "DigiFlow ERP Automator — Tự động nhập liệu Digiwin Workflow ERP iGP";
             Size = new Size(1150, 690);
             MinimumSize = new Size(1020, 580);
             StartPosition = FormStartPosition.CenterScreen;
@@ -67,7 +67,7 @@ namespace VonmaxErp.UI
             if (_modules == null) return;
             foreach (IErpModule mod in _modules)
             {
-                var copi06 = mod as VonmaxErp.Modules.Copi06.Copi06Module;
+                var copi06 = mod as DigiFlowErp.Modules.Copi06.Copi06Module;
                 if (copi06 != null && copi06.ActiveView != null && copi06.ActiveView.IsAutomationRunning)
                 {
                     copi06.ActiveView.RequestCancellation();
@@ -90,7 +90,7 @@ namespace VonmaxErp.UI
             string verDisplay = GitHubAutoUpdater.FormatShortVersion(GitHubAutoUpdater.GetCurrentAppVersion());
             var lblBrand = new Label
             {
-                Text = "VONMAX ERP AUTOMATOR v" + verDisplay + "   |   Workflow ERP iGP (Chạy độc lập Offline)",
+                Text = "DIGIFLOW ERP AUTOMATOR v" + verDisplay + "   |   Workflow ERP iGP (Chạy độc lập Offline)",
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 10.75f, FontStyle.Bold),
                 AutoSize = true,
@@ -210,7 +210,7 @@ namespace VonmaxErp.UI
             if (_modules == null) return false;
             foreach (IErpModule mod in _modules)
             {
-                var copi06 = mod as VonmaxErp.Modules.Copi06.Copi06Module;
+                var copi06 = mod as DigiFlowErp.Modules.Copi06.Copi06Module;
                 if (copi06 != null && copi06.ActiveView != null && copi06.ActiveView.IsAutomationRunning)
                 {
                     return true;

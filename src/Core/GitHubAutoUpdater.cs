@@ -9,7 +9,7 @@ using System.Reflection;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace VonmaxErp.Core
+namespace DigiFlowErp.Core
 {
     public class GitHubReleaseInfo
     {
@@ -158,7 +158,7 @@ namespace VonmaxErp.Core
             string apiUrl = "https://api.github.com/repos/" + slug + "/releases/latest";
             var req = (HttpWebRequest)WebRequest.Create(apiUrl);
             req.Method = "GET";
-            req.UserAgent = "VonmaxErpAutomator-Updater";
+            req.UserAgent = "DigiFlowErpAutomator-Updater";
             req.Accept = "application/vnd.github+json";
             req.Timeout = 12000;
             req.ReadWriteTimeout = 12000;
@@ -186,7 +186,7 @@ namespace VonmaxErp.Core
             ServicePointManager.SecurityProtocol |= Tls12Protocol;
             var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
             req.Method = "GET";
-            req.UserAgent = "VonmaxErpAutomator-Updater";
+            req.UserAgent = "DigiFlowErpAutomator-Updater";
             req.AllowAutoRedirect = true;
             req.Timeout = 30000;
             req.ReadWriteTimeout = 30000;
@@ -205,7 +205,7 @@ namespace VonmaxErp.Core
                 throw new InvalidOperationException("File tải về không hợp lệ hoặc bị gián đoạn mạng (không đúng định dạng thực thi Windows PE).");
             }
 
-            string tempExe = Path.Combine(Path.GetTempPath(), "VonmaxErpUpdate_" + Guid.NewGuid().ToString("N") + ".exe");
+            string tempExe = Path.Combine(Path.GetTempPath(), "DigiFlowErpUpdate_" + Guid.NewGuid().ToString("N") + ".exe");
             File.WriteAllBytes(tempExe, payload);
             return tempExe;
         }
@@ -219,7 +219,7 @@ namespace VonmaxErp.Core
 
             int currentPid = Process.GetCurrentProcess().Id;
             string workDir = Path.GetDirectoryName(currentExePath) ?? "";
-            string scriptPath = Path.Combine(Path.GetTempPath(), "VonmaxSwap_" + Guid.NewGuid().ToString("N") + ".ps1");
+            string scriptPath = Path.Combine(Path.GetTempPath(), "DigiFlowSwap_" + Guid.NewGuid().ToString("N") + ".ps1");
 
             string escapedTarget = currentExePath.Replace("'", "''");
             string escapedSource = downloadedExePath.Replace("'", "''");

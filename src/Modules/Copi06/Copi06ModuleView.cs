@@ -8,12 +8,12 @@ using System.Media;
 using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
-using VonmaxErp.Core;
-using VonmaxErp.Excel;
-using VonmaxErp.UI;
-using VonmaxErp.Win32;
+using DigiFlowErp.Core;
+using DigiFlowErp.Excel;
+using DigiFlowErp.UI;
+using DigiFlowErp.Win32;
 
-namespace VonmaxErp.Modules.Copi06
+namespace DigiFlowErp.Modules.Copi06
 {
     public class Copi06Module : IErpModule
     {

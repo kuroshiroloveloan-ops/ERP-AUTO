@@ -1,9 +1,9 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
-using VonmaxErp.Core;
+using DigiFlowErp.Core;
 
-namespace VonmaxErp.Modules.Copi08
+namespace DigiFlowErp.Modules.Copi08
 {
     public class Copi08PlaceholderModule : IErpModule
     {
@@ -34,7 +34,7 @@ namespace VonmaxErp.Modules.Copi08
 
             var lblDesc = new Label
             {
-                Text = "Kiến trúc lõi của Vonmax ERP Automator đã được thiết kế dùng chung cho toàn bộ hệ thống Digiwin Workflow ERP iGP:\r\n\r\n" +
+                Text = "Kiến trúc lõi của DigiFlow ERP Automator đã được thiết kế dùng chung cho toàn bộ hệ thống Digiwin Workflow ERP iGP:\r\n\r\n" +
                        "  • Bộ đọc/ghi Excel OpenXML không khóa file (XlsxWorkbook) đã sẵn sàng đọc Bảng kế hoạch xuất hàng / Packing List.\r\n" +
                        "  • Bộ điều khiển Win32 dùng chung (ErpWin32Driver) đã hỗ trợ nhận diện TdxRibbon, TStatusBar, TFDBEdit, TcxGridSite, F2 & Sao chép CT trước.\r\n" +
                        "  • Bộ lưu nhật ký đối soát CSV (AuditHistoryLogger) đã hỗ trợ phân loại theo từng ModuleCode (COPI06, COPI08...).\r\n\r\n" +

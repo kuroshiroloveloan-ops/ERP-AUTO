@@ -5,11 +5,11 @@ using System.Reflection;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace VonmaxErp.Core
+namespace DigiFlowErp.Core
 {
     public class AppConfig
     {
-        public const string EmbeddedDefaultRulesResourceName = "VonmaxErp.default_rules.json";
+        public const string EmbeddedDefaultRulesResourceName = "DigiFlowErp.default_rules.json";
         public string DefaultOrderType { get; set; }
         public string DefaultCustomerCode { get; set; }
         public string ItemPrefix { get; set; }
@@ -36,7 +36,7 @@ namespace VonmaxErp.Core
             AutoConfirmAfterSave = false;
             AutoWriteBackExcel = true;
             SpeedProfile = "Chuẩn";
-            DefaultOrdersFolder = @"\\VONMAX-TERMINALB\業務部(Kinh doanh)\ĐƠN KHÁCH HÀNG\2026";
+            DefaultOrdersFolder = "";
             LastOpenedExcelPath = "";
             RulesInitialized = true;
             RuleSchemaVersion = 2;

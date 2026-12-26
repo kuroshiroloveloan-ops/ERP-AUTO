@@ -1,9 +1,9 @@
 using System;
 using System.IO;
 using System.IO.Compression;
-using VonmaxErp.Core;
+using DigiFlowErp.Core;
 
-namespace VonmaxErp.Tests
+namespace DigiFlowErp.Tests
 {
     public class CoreTests
     {
@@ -112,19 +112,19 @@ namespace VonmaxErp.Tests
                     "Colleague automatically inherits shared special item rules from rules/default_rules.json");
 
                 // Verify PortablePackageBuilder produces self-contained .zip without personal paths or logs
-                string fakeExe = Path.Combine(binDir, "VonmaxErpAutomator.exe");
+                string fakeExe = Path.Combine(binDir, "DigiFlowErpAutomator.exe");
                 File.WriteAllBytes(fakeExe, new byte[] { 0x4D, 0x5A, 0x90, 0x00 });
-                string zipPath = Path.Combine(tempRoot, "VonmaxErpAutomator_Share.zip");
+                string zipPath = Path.Combine(tempRoot, "DigiFlowErpAutomator_Share.zip");
                 PortablePackageBuilder.BuildShareableZip(zipPath, fakeExe, authorCfg);
 
                 Assert.True(File.Exists(zipPath), "Shareable .zip package created");
                 using (ZipArchive zip = ZipFile.OpenRead(zipPath))
                 {
-                    Assert.True(zip.GetEntry("VonmaxErpAutomator/VonmaxErpAutomator.exe") != null, "Contains .exe");
-                    Assert.True(zip.GetEntry("VonmaxErpAutomator/default_rules.json") != null, "Contains shared default_rules.json");
-                    Assert.True(zip.GetEntry("VonmaxErpAutomator/Chay_Vonmax_ERP_Automator.bat") != null, "Contains 1-click .bat launcher");
-                    Assert.True(zip.GetEntry("VonmaxErpAutomator/HUONG_DAN_NHANH.txt") != null, "Contains quick guide");
-                    Assert.True(zip.GetEntry("VonmaxErpAutomator/config.json") == null, "Does NOT leak personal config.json");
+                    Assert.True(zip.GetEntry("DigiFlowErpAutomator/DigiFlowErpAutomator.exe") != null, "Contains .exe");
+                    Assert.True(zip.GetEntry("DigiFlowErpAutomator/default_rules.json") != null, "Contains shared default_rules.json");
+                    Assert.True(zip.GetEntry("DigiFlowErpAutomator/Chay_DigiFlow_ERP_Automator.bat") != null, "Contains 1-click .bat launcher");
+                    Assert.True(zip.GetEntry("DigiFlowErpAutomator/HUONG_DAN_NHANH.txt") != null, "Contains quick guide");
+                    Assert.True(zip.GetEntry("DigiFlowErpAutomator/config.json") == null, "Does NOT leak personal config.json");
                 }
             }
             finally
@@ -141,10 +141,10 @@ namespace VonmaxErp.Tests
             try
             {
                 // 1. Even in an empty directory with NO config.json and NO external default_rules.json,
-                // AppConfig.Load reads embedded VonmaxErp.default_rules.json directly from inside the .exe!
+                // AppConfig.Load reads embedded DigiFlowErp.default_rules.json directly from inside the .exe!
                 string missingCfgPath = Path.Combine(isolatedDir, "sub", "config.json");
                 AppConfig cfg = AppConfig.Load(missingCfgPath);
-                Assert.True(AppConfig.HasEmbeddedDefaultRulesResource(), "VonmaxErp.default_rules.json is embedded inside assembly");
+                Assert.True(AppConfig.HasEmbeddedDefaultRulesResource(), "DigiFlowErp.default_rules.json is embedded inside assembly");
                 Assert.Equal("4-TYF7482-A", ItemCodeRuleEngine.Transform("TYF7482-A/VI", "PIONEER TPV", cfg).ErpItemCode, "Pioneer rule loaded in single-file mode");
                 Assert.Equal("4-769311", ItemCodeRuleEngine.Transform("C12-769311", "ESTEC EVP", cfg).ErpItemCode, "ESTEC rule loaded in single-file mode");
 
@@ -156,7 +156,7 @@ namespace VonmaxErp.Tests
 
                 byte[] dummyExePayload = new byte[] { 0x4D, 0x5A, 0x50, 0x00, 0x03 };
                 string installedExe = SetupInstaller.InstallPayloadBytes(installDir, dummyExePayload, null);
-                Assert.True(File.Exists(installedExe), "SetupInstaller wrote VonmaxErpAutomator.exe");
+                Assert.True(File.Exists(installedExe), "SetupInstaller wrote DigiFlowErpAutomator.exe");
                 Assert.Equal(5, new FileInfo(installedExe).Length, "Payload bytes written intact");
                 Assert.True(AppConfig.Load(existingUserCfg).AutoConfirmAfterSave, "Upgrade preserved user's existing config.json");
             }
@@ -172,25 +172,25 @@ namespace VonmaxErp.Tests
             string sampleApiJson = @"
             {
               ""tag_name"": ""v1.0.12"",
-              ""name"": ""Vonmax ERP Automator v1.0.12"",
+              ""name"": ""DigiFlow ERP Automator v1.0.12"",
               ""html_url"": ""https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/tag/v1.0.12"",
               ""body"": ""Bổ sung quy tắc khách hàng mới"",
               ""assets"": [
                 {
-                  ""name"": ""VonmaxErpAutomator-Portable.exe"",
-                  ""browser_download_url"": ""https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/download/v1.0.12/VonmaxErpAutomator-Portable.exe""
+                  ""name"": ""DigiFlowErpAutomator-Portable.exe"",
+                  ""browser_download_url"": ""https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/download/v1.0.12/DigiFlowErpAutomator-Portable.exe""
                 },
                 {
-                  ""name"": ""VonmaxErpAutomator-Setup.exe"",
-                  ""browser_download_url"": ""https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/download/v1.0.12/VonmaxErpAutomator-Setup.exe""
+                  ""name"": ""DigiFlowErpAutomator-Setup.exe"",
+                  ""browser_download_url"": ""https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/download/v1.0.12/DigiFlowErpAutomator-Setup.exe""
                 }
               ]
             }";
 
             GitHubReleaseInfo info = GitHubAutoUpdater.ParseReleaseJson(sampleApiJson);
             Assert.Equal("v1.0.12", info.TagName, "Parsed tag_name");
-            Assert.Contains("VonmaxErpAutomator-Portable.exe", info.PortableExeUrl, "Parsed Portable URL");
-            Assert.Contains("VonmaxErpAutomator-Setup.exe", info.SetupExeUrl, "Parsed Setup URL");
+            Assert.Contains("DigiFlowErpAutomator-Portable.exe", info.PortableExeUrl, "Parsed Portable URL");
+            Assert.Contains("DigiFlowErpAutomator-Setup.exe", info.SetupExeUrl, "Parsed Setup URL");
 
             Assert.True(GitHubAutoUpdater.IsNewerVersionAvailable(new Version(1, 0, 3, 0), info.TagName), "v1.0.12 is newer than 1.0.3.0");
             Assert.False(GitHubAutoUpdater.IsNewerVersionAvailable(new Version(1, 0, 12, 0), info.TagName), "v1.0.12 is NOT newer than 1.0.12.0");

@@ -5,9 +5,9 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
-using VonmaxErp.Core;
+using DigiFlowErp.Core;
 
-namespace VonmaxErp.UI
+namespace DigiFlowErp.UI
 {
     public class ItemRulesDialog : Form
     {
@@ -800,7 +800,7 @@ namespace VonmaxErp.UI
             {
                 sfd.Title = "Xuất file sao lưu Quy tắc Khách hàng & Mã đặc biệt";
                 sfd.Filter = "JSON Rules (*.json)|*.json";
-                sfd.FileName = string.Format("Vonmax_QuyTacMaSP_{0:yyyyMMdd}.json", DateTime.Now);
+                sfd.FileName = string.Format("DigiFlow_QuyTacMaSP_{0:yyyyMMdd}.json", DateTime.Now);
                 if (sfd.ShowDialog(this) == DialogResult.OK)
                 {
                     File.WriteAllText(sfd.FileName, ItemCodeRuleEngine.ExportRulesJson(draft), Encoding.UTF8);

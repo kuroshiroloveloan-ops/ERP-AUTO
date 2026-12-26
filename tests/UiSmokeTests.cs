@@ -3,19 +3,19 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
-using VonmaxErp.Core;
-using VonmaxErp.Modules.Copi06;
-using VonmaxErp.Modules.Copi08;
-using VonmaxErp.UI;
+using DigiFlowErp.Core;
+using DigiFlowErp.Modules.Copi06;
+using DigiFlowErp.Modules.Copi08;
+using DigiFlowErp.UI;
 
-namespace VonmaxErp.Tests
+namespace DigiFlowErp.Tests
 {
     public class UiSmokeTests
     {
         [Fact]
         public void MainForm_RegistersExtensibleModulesAndLoadsRealExcelIntoCopi06View()
         {
-            string tempDir = Path.Combine(Path.GetTempPath(), "vonmax_ui_" + Guid.NewGuid().ToString("N"));
+            string tempDir = Path.Combine(Path.GetTempPath(), "digiflow_ui_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
             try
             {
@@ -33,6 +33,8 @@ namespace VonmaxErp.Tests
                 {
                     IntPtr h = form.Handle;
                     Assert.True(h != IntPtr.Zero, "MainForm handle created");
+                    Assert.True(form.Text.StartsWith("DigiFlow ERP Automator", StringComparison.Ordinal), "Window title starts with DigiFlow ERP Automator");
+                    AssertNoLegacyBrandText(form, "MainForm");
                     Assert.Equal(2, form.ModuleTabCount, "2 tabs registered (COPI06 + COPI08 expansion slot)");
                     Assert.Equal(2, form.HeaderActionButtonsCount, "Top header keeps only 2 action buttons (Cập nhật bản mới + Lịch sử đơn)");
 
@@ -50,6 +52,7 @@ namespace VonmaxErp.Tests
                         IntPtr dh = dlg.Handle;
                         Assert.True(dh != IntPtr.Zero, "ItemRulesDialog handle created");
                         AssertAllButtonsFitGdiText(dlg, "ItemRulesDialog");
+                        AssertNoLegacyBrandText(dlg, "ItemRulesDialog");
                         dlg.SetSandboxInputs("PIONEER TPV", "TYF7482-A/VI");
                         Assert.Equal("4-TYF7482-A", dlg.CurrentSandboxErpCode, "Live sandbox preview transforms Pioneer TPV");
                     }
@@ -59,6 +62,7 @@ namespace VonmaxErp.Tests
                         IntPtr qh = quickDlg.Handle;
                         Assert.True(qh != IntPtr.Zero, "QuickSpecialItemDialog handle created");
                         AssertAllButtonsFitGdiText(quickDlg, "QuickSpecialItemDialog");
+                        AssertNoLegacyBrandText(quickDlg, "QuickSpecialItemDialog");
                     }
 
                     ItemCodeRuleEngine.UpsertSpecialItem(cfg, "FOSTER FSM", "608642", "608642-SPEC", "Test special code");
@@ -67,7 +71,7 @@ namespace VonmaxErp.Tests
 
                     System.Drawing.Icon customIcon = AppIconHelper.GetAppIcon();
                     Assert.True(customIcon != null && customIcon.Width > 0, "Embedded custom app icon loaded cleanly by GDI+");
-                    Assert.True(AppIconHelper.HasCustomIconApplied(form), "MainForm uses custom Vonmax icon");
+                    Assert.True(AppIconHelper.HasCustomIconApplied(form), "MainForm uses custom DigiFlow icon");
                 }
             }
             finally
@@ -97,6 +101,21 @@ namespace VonmaxErp.Tests
                 {
                     AssertAllButtonsFitGdiText(child, contextName);
                 }
+            }
+        }
+
+        private static void AssertNoLegacyBrandText(Control root, string contextName)
+        {
+            if (root == null) return;
+            if (!string.IsNullOrEmpty(root.Text) && root.Text.IndexOf("vonmax", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                throw new InvalidOperationException(string.Format(
+                    "Legacy company name found in {0} ({1}): '{2}'",
+                    contextName, root.GetType().Name, root.Text));
+            }
+            foreach (Control child in root.Controls)
+            {
+                AssertNoLegacyBrandText(child, contextName);
             }
         }
     }

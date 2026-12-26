@@ -1,4 +1,4 @@
-# Vonmax ERP Automator
+# DigiFlow ERP Automator
 
 Ứng dụng Windows Desktop chạy **độc lập 100% Offline** (đóng gói gọn toàn bộ giao diện, icon, bộ đọc/ghi Excel, quy tắc Mã SP và bộ điều khiển ERP vào **1 file `.exe` duy nhất** — không cần Node, Electron hay tải thêm bất kỳ thư viện nào) giúp tự động hóa nhập liệu từ file Excel **Bảng sắp xếp đơn hàng kinh doanh (`.xlsx`)** vào hệ thống **Digiwin Workflow ERP iGP**.
 
@@ -10,18 +10,16 @@ Bất kỳ máy tính Windows 10/11 nào chỉ cần vào trang **Releases**:
 👉 **https://github.com/kuroshiroloveloan-ops/ERP-AUTO/releases/latest**
 
 Tải 1 trong 2 file `.exe` đính kèm bên dưới và **bấm mở là chạy luôn ngay lập tức**:
-1. **`VonmaxErpAutomator-Setup.exe` *(Khuyên dùng)***: Bấm mở 1 lần là tự cài vào máy, tự tạo biểu tượng ngoài màn hình **Desktop** & **Start Menu**, và **tự bật ứng dụng chạy ngay lập tức** (không cần quyền Admin).
-2. **`VonmaxErpAutomator-Portable.exe` *(Bản chạy trực tiếp không cần cài)***: 1 file `.exe` duy nhất để ở đâu bấm mở chạy ngay ở đó.
+1. **`DigiFlowErpAutomator-Setup.exe` *(Khuyên dùng)***: Bấm mở 1 lần là tự cài vào máy, tự tạo biểu tượng ngoài màn hình **Desktop** & **Start Menu**, và **tự bật ứng dụng chạy ngay lập tức** (không cần quyền Admin).
+2. **`DigiFlowErpAutomator-Portable.exe` *(Bản chạy trực tiếp không cần cài)***: 1 file `.exe` duy nhất để ở đâu bấm mở chạy ngay ở đó.
 
 ### Cơ chế Tự động Cập nhật 100%
 - **Tự động xuất bản Release khi Push code lên `main`**: Mỗi khi có bất kỳ cải tiến hay quy tắc mới nào được đẩy lên nhánh `main`, GitHub Actions tự động kiểm thử, đánh số phiên bản mới (`v1.0.x`) và cập nhật 2 file `.exe` mới nhất lên trang `releases/latest` (không cần tạo tag thủ công).
 - **Cập nhật 1-click ngay trong phần mềm**: Các máy đã cài đặt từ trước chỉ cần bấm nút **"Cập nhật bản mới"** ở góc trên bên phải của phần mềm là tự động tải bản mới nhất về nâng cấp và khởi động lại (giữ nguyên 100% lịch sử đơn hàng & cấu hình riêng, đồng thời tự gộp thêm các quy tắc Mã SP mới).
 
----
-
 ### Chia sẻ từ mã nguồn GitHub (`Code -> Download ZIP` hoặc `git clone`)
 1. Giải nén thư mục dự án ra máy tính (ví dụ: `D:\ERP-AUTO`).
-2. Nhấp đúp trực tiếp vào file **`Khoi_Dong_Vonmax_ERP_Automator.bat`** ở ngay thư mục ngoài cùng (hoặc chạy `bin\VonmaxErpAutomator.exe`):
+2. Nhấp đúp trực tiếp vào file **`Khoi_Dong_DigiFlow_ERP_Automator.bat`** ở ngay thư mục ngoài cùng (hoặc chạy `bin\DigiFlowErpAutomator.exe`):
    - File `.bat` tự động mở khóa bảo mật file tải từ Internet, tự biên dịch/kiểm tra bản mới nhất, **tự tạo biểu tượng ngoài màn hình Desktop** và mở ứng dụng ngay.
    - Toàn bộ quy tắc Mã SP khách hàng dùng chung nằm sẵn tại `rules/default_rules.json` (không chứa lịch sử hay đường dẫn file cá nhân).
 
@@ -55,9 +53,9 @@ Tải 1 trong 2 file `.exe` đính kèm bên dưới và **bấm mở là chạy
 ## Biên dịch & Kiểm thử bằng dòng lệnh (Tùy chọn)
 
 ```powershell
-# Biên dịch lại file thực thi bin\VonmaxErpAutomator.exe
+# Biên dịch lại file thực thi bin\DigiFlowErpAutomator.exe
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
-# Chạy bộ kiểm thử tự động (25+ Unit, Integration & UI Smoke Tests — chạy độc lập trên mọi máy)
+# Chạy bộ kiểm thử tự động (28 Unit, Integration & UI Smoke Tests — chạy độc lập trên mọi máy)
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
 ```

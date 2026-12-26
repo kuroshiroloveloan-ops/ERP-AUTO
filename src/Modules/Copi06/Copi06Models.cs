@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace VonmaxErp.Modules.Copi06
+namespace DigiFlowErp.Modules.Copi06
 {
     public class Copi06OrderLine
     {

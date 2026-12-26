@@ -1,6 +1,6 @@
 using System;
 
-namespace VonmaxErp.Modules.Copi06
+namespace DigiFlowErp.Modules.Copi06
 {
     public class Copi06FooterTotals
     {

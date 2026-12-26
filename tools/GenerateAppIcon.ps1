@@ -18,9 +18,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Runtime.InteropServices;
 
-public static class VonmaxIconBuilder
+public static class DigiFlowIconBuilder
 {
     public static Bitmap RenderMaster512()
     {
@@ -41,7 +40,7 @@ public static class VonmaxIconBuilder
                 g.FillPath(shadowBrush, shadowPath);
             }
 
-            // 2. Main squircle body (Deep Navy -> Sapphire -> Cyan-Teal)
+            // 2. Main squircle body (Deep Midnight Slate -> Royal Indigo-Sapphire -> Cyan-Teal)
             RectangleF bodyRect = new RectangleF(24f, 24f, 448f, 448f);
             using (GraphicsPath bodyPath = RoundedRect(bodyRect, 104f))
             {
@@ -56,7 +55,7 @@ public static class VonmaxIconBuilder
                     cb.Colors = new Color[]
                     {
                         Color.FromArgb(255, 15, 23, 42),
-                        Color.FromArgb(255, 26, 62, 132),
+                        Color.FromArgb(255, 29, 78, 216),
                         Color.FromArgb(255, 14, 116, 144)
                     };
                     bg.InterpolationColors = cb;
@@ -74,79 +73,61 @@ public static class VonmaxIconBuilder
                 {
                     g.FillEllipse(sheen, new RectangleF(-40f, -90f, 580f, 300f));
                 }
-
-                // Subtle ERP data row pills cleanly positioned to the right of the 'V' right arm
-                using (SolidBrush goldBar = new SolidBrush(Color.FromArgb(225, 250, 204, 21)))
-                using (GraphicsPath bar1 = RoundedRect(new RectangleF(348f, 152f, 88f, 22f), 11f))
-                {
-                    g.FillPath(goldBar, bar1);
-                }
-                using (SolidBrush cyanBar1 = new SolidBrush(Color.FromArgb(170, 56, 189, 248)))
-                using (GraphicsPath bar2 = RoundedRect(new RectangleF(332f, 190f, 104f, 20f), 10f))
-                {
-                    g.FillPath(cyanBar1, bar2);
-                }
-                using (SolidBrush cyanBar2 = new SolidBrush(Color.FromArgb(130, 56, 189, 248)))
-                using (GraphicsPath bar3 = RoundedRect(new RectangleF(316f, 226f, 120f, 20f), 10f))
-                {
-                    g.FillPath(cyanBar2, bar3);
-                }
                 g.Clip = oldClip;
 
-                // Crisp luminous cyan rim border
-                using (Pen borderPen = new Pen(Color.FromArgb(165, 56, 189, 248), 7f))
+                // Crisp luminous sky-cyan rim border
+                using (Pen borderPen = new Pen(Color.FromArgb(170, 56, 189, 248), 7f))
                 {
                     borderPen.Alignment = PenAlignment.Inset;
                     g.DrawPath(borderPen, bodyPath);
                 }
             }
 
-            // 3. Bold geometric 'V' monogram (for VONMAX) with subtle drop shadow
-            PointF[] vPtsShadow = new PointF[]
+            // 3. Enterprise ERP Data-Grid / Flow Card Motif (Zero company initials!)
+            // Subtle shadow under structured rows
+            using (SolidBrush rowShadow = new SolidBrush(Color.FromArgb(65, 5, 10, 24)))
             {
-                new PointF(88f, 118f),
-                new PointF(162f, 118f),
-                new PointF(224f, 294f),
-                new PointF(286f, 118f),
-                new PointF(360f, 118f),
-                new PointF(258f, 386f),
-                new PointF(190f, 386f)
-            };
-            using (GraphicsPath vShadowPath = new GraphicsPath())
-            {
-                vShadowPath.AddPolygon(vPtsShadow);
-                using (SolidBrush vsb = new SolidBrush(Color.FromArgb(85, 5, 10, 24)))
-                {
-                    g.FillPath(vsb, vShadowPath);
-                }
+                using (GraphicsPath s1 = RoundedRect(new RectangleF(96f, 114f, 296f, 48f), 20f)) g.FillPath(rowShadow, s1);
+                using (GraphicsPath s2 = RoundedRect(new RectangleF(96f, 190f, 260f, 44f), 18f)) g.FillPath(rowShadow, s2);
+                using (GraphicsPath s3 = RoundedRect(new RectangleF(96f, 262f, 210f, 44f), 18f)) g.FillPath(rowShadow, s3);
+                using (GraphicsPath s4 = RoundedRect(new RectangleF(96f, 334f, 168f, 44f), 18f)) g.FillPath(rowShadow, s4);
             }
 
-            PointF[] vPts = new PointF[]
+            // Top Gold ERP Header Bar (representing ERP table header)
+            using (LinearGradientBrush goldBrush = new LinearGradientBrush(
+                new PointF(96f, 104f),
+                new PointF(392f, 152f),
+                Color.FromArgb(255, 253, 224, 71),
+                Color.FromArgb(255, 245, 158, 11)))
+            using (GraphicsPath headerBar = RoundedRect(new RectangleF(96f, 106f, 296f, 48f), 20f))
             {
-                new PointF(88f, 108f),
-                new PointF(162f, 108f),
-                new PointF(224f, 284f),
-                new PointF(286f, 108f),
-                new PointF(360f, 108f),
-                new PointF(258f, 376f),
-                new PointF(190f, 376f)
-            };
-            using (GraphicsPath vPath = new GraphicsPath())
-            {
-                vPath.AddPolygon(vPts);
-                using (LinearGradientBrush vb = new LinearGradientBrush(
-                    new PointF(88f, 104f),
-                    new PointF(258f, 380f),
-                    Color.FromArgb(255, 255, 255, 255),
-                    Color.FromArgb(255, 218, 232, 248)))
-                {
-                    g.FillPath(vb, vPath);
-                }
+                g.FillPath(goldBrush, headerBar);
             }
 
-            // 4. Bottom-right Emerald Automation Action Badge (▶)
-            RectangleF badgeOuter = new RectangleF(286f, 286f, 204f, 204f);
-            RectangleF badgeInner = new RectangleF(302f, 302f, 172f, 172f);
+            // Row 1: Crisp Ice-White active data row (checkbox pill + line bar)
+            using (SolidBrush whiteRow = new SolidBrush(Color.FromArgb(248, 255, 255, 255)))
+            {
+                using (GraphicsPath dot1 = RoundedRect(new RectangleF(96f, 182f, 44f, 44f), 16f)) g.FillPath(whiteRow, dot1);
+                using (GraphicsPath line1 = RoundedRect(new RectangleF(158f, 182f, 204f, 44f), 18f)) g.FillPath(whiteRow, line1);
+            }
+
+            // Row 2: Crisp Ice-White second data row
+            using (SolidBrush whiteRow2 = new SolidBrush(Color.FromArgb(228, 241, 245, 249)))
+            {
+                using (GraphicsPath dot2 = RoundedRect(new RectangleF(96f, 254f, 44f, 44f), 16f)) g.FillPath(whiteRow2, dot2);
+                using (GraphicsPath line2 = RoundedRect(new RectangleF(158f, 254f, 152f, 44f), 18f)) g.FillPath(whiteRow2, line2);
+            }
+
+            // Row 3: Luminous Sky-Cyan third data row flowing into the automation badge
+            using (SolidBrush cyanRow3 = new SolidBrush(Color.FromArgb(215, 125, 211, 252)))
+            {
+                using (GraphicsPath dot3 = RoundedRect(new RectangleF(96f, 326f, 44f, 44f), 16f)) g.FillPath(cyanRow3, dot3);
+                using (GraphicsPath line3 = RoundedRect(new RectangleF(158f, 326f, 112f, 44f), 18f)) g.FillPath(cyanRow3, line3);
+            }
+
+            // 4. Bottom-right Emerald Automation Action Badge (⚡ / ▶)
+            RectangleF badgeOuter = new RectangleF(282f, 282f, 208f, 208f);
+            RectangleF badgeInner = new RectangleF(298f, 298f, 176f, 176f);
 
             using (SolidBrush cutoutBrush = new SolidBrush(Color.FromArgb(255, 15, 23, 42)))
             {
@@ -154,7 +135,7 @@ public static class VonmaxIconBuilder
             }
 
             using (LinearGradientBrush emBrush = new LinearGradientBrush(
-                new PointF(302f, 302f),
+                new PointF(298f, 298f),
                 new PointF(474f, 474f),
                 Color.FromArgb(255, 52, 211, 153),
                 Color.FromArgb(255, 21, 128, 61)))
@@ -171,17 +152,17 @@ public static class VonmaxIconBuilder
                 g.FillEllipse(emBrush, badgeInner);
             }
 
-            using (Pen emRim = new Pen(Color.FromArgb(140, 187, 247, 208), 5f))
+            using (Pen emRim = new Pen(Color.FromArgb(145, 187, 247, 208), 5f))
             {
-                g.DrawEllipse(emRim, new RectangleF(305f, 305f, 166f, 166f));
+                g.DrawEllipse(emRim, new RectangleF(301f, 301f, 170f, 170f));
             }
 
-            // Crisp white Play / Automation arrow inside emerald badge
+            // Crisp white Fast-Automation Bolt / Play Arrow inside emerald badge
             PointF[] playPts = new PointF[]
             {
-                new PointF(362f, 344f),
-                new PointF(438f, 388f),
-                new PointF(362f, 432f)
+                new PointF(360f, 340f),
+                new PointF(438f, 386f),
+                new PointF(360f, 432f)
             };
             using (GraphicsPath playPath = new GraphicsPath())
             {
@@ -245,24 +226,23 @@ public static class VonmaxIconBuilder
         using (var fs = new FileStream(outputPath, FileMode.Create, FileAccess.Write))
         using (var bw = new BinaryWriter(fs))
         {
-            // ICONDIR header
-            bw.Write((ushort)0);              // idReserved
-            bw.Write((ushort)1);              // idType = 1 (ICO)
-            bw.Write((ushort)sizes.Length);   // idCount
+            bw.Write((ushort)0);
+            bw.Write((ushort)1);
+            bw.Write((ushort)sizes.Length);
 
             int dataOffset = 6 + (16 * sizes.Length);
             for (int i = 0; i < sizes.Length; i++)
             {
                 int sz = sizes[i];
                 byte dimByte = sz >= 256 ? (byte)0 : (byte)sz;
-                bw.Write(dimByte);            // bWidth
-                bw.Write(dimByte);            // bHeight
-                bw.Write((byte)0);            // bColorCount
-                bw.Write((byte)0);            // bReserved
-                bw.Write((ushort)1);          // wPlanes
-                bw.Write((ushort)32);         // wBitCount
-                bw.Write((uint)frames[i].Length); // dwBytesInRes
-                bw.Write((uint)dataOffset);   // dwImageOffset
+                bw.Write(dimByte);
+                bw.Write(dimByte);
+                bw.Write((byte)0);
+                bw.Write((byte)0);
+                bw.Write((ushort)1);
+                bw.Write((ushort)32);
+                bw.Write((uint)frames[i].Length);
+                bw.Write((uint)dataOffset);
                 dataOffset += frames[i].Length;
             }
 
@@ -278,25 +258,23 @@ public static class VonmaxIconBuilder
         int w = bmp.Width;
         int h = bmp.Height;
         int xorStride = w * 4;
-        int andRowBytes = ((w + 31) / 32) * 4; // DWORD-aligned 1bpp mask row
+        int andRowBytes = ((w + 31) / 32) * 4;
 
         using (var ms = new MemoryStream())
         using (var bw = new BinaryWriter(ms))
         {
-            // BITMAPINFOHEADER (40 bytes)
-            bw.Write((uint)40);               // biSize
-            bw.Write((int)w);                 // biWidth
-            bw.Write((int)(h * 2));           // biHeight (XOR + AND)
-            bw.Write((ushort)1);              // biPlanes
-            bw.Write((ushort)32);             // biBitCount
-            bw.Write((uint)0);                // biCompression = BI_RGB
-            bw.Write((uint)(xorStride * h + andRowBytes * h)); // biSizeImage
-            bw.Write((int)0);                 // biXPelsPerMeter
-            bw.Write((int)0);                 // biYPelsPerMeter
-            bw.Write((uint)0);                // biClrUsed
-            bw.Write((uint)0);                // biClrImportant
+            bw.Write((uint)40);
+            bw.Write((int)w);
+            bw.Write((int)(h * 2));
+            bw.Write((ushort)1);
+            bw.Write((ushort)32);
+            bw.Write((uint)0);
+            bw.Write((uint)(xorStride * h + andRowBytes * h));
+            bw.Write((int)0);
+            bw.Write((int)0);
+            bw.Write((uint)0);
+            bw.Write((uint)0);
 
-            // Bottom-up BGRA XOR bitmap
             for (int y = h - 1; y >= 0; y--)
             {
                 for (int x = 0; x < w; x++)
@@ -309,7 +287,6 @@ public static class VonmaxIconBuilder
                 }
             }
 
-            // Bottom-up 1bpp AND mask (1 = transparent where A == 0, 0 = opaque/alpha-blended)
             for (int y = h - 1; y >= 0; y--)
             {
                 byte[] maskRow = new byte[andRowBytes];
@@ -329,7 +306,6 @@ public static class VonmaxIconBuilder
 
     public static void SavePreviewSheet(string previewPath)
     {
-        int[] sizes = new int[] { 256, 64, 48, 32, 24, 16 };
         using (Bitmap master = RenderMaster512())
         using (Bitmap sheet = new Bitmap(760, 340, PixelFormat.Format32bppArgb))
         using (Graphics g = Graphics.FromImage(sheet))
@@ -337,11 +313,9 @@ public static class VonmaxIconBuilder
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.InterpolationMode = InterpolationMode.NearestNeighbor;
 
-            // Left half: Light Windows Explorer / Titlebar background
             using (SolidBrush lightBg = new SolidBrush(Color.FromArgb(241, 245, 249)))
                 g.FillRectangle(lightBg, 0, 0, 380, 340);
 
-            // Right half: Dark Windows 10 Taskbar / Desktop background
             using (SolidBrush darkBg = new SolidBrush(Color.FromArgb(18, 24, 38)))
                 g.FillRectangle(darkBg, 380, 0, 380, 340);
 
@@ -383,10 +357,10 @@ public static class VonmaxIconBuilder
 }
 "@
 
-[VonmaxIconBuilder]::WriteMultiSizeIco($OutputIcoPath)
-Write-Host "Generated multi-size ICO: $OutputIcoPath ($((Get-Item $OutputIcoPath).Length) bytes)"
+[DigiFlowIconBuilder]::WriteMultiSizeIco($OutputIcoPath)
+Write-Host "Generated DigiFlow multi-size ICO: $OutputIcoPath ($((Get-Item $OutputIcoPath).Length) bytes)"
 
 if (-not [string]::IsNullOrEmpty($PreviewPngPath)) {
-    [VonmaxIconBuilder]::SavePreviewSheet($PreviewPngPath)
+    [DigiFlowIconBuilder]::SavePreviewSheet($PreviewPngPath)
     Write-Host "Saved preview sheet: $PreviewPngPath"
 }

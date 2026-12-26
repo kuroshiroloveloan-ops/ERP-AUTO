@@ -2,7 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace VonmaxErp.Win32
+namespace DigiFlowErp.Win32
 {
     public static class NativeWin32
     {

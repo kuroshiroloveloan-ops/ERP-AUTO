@@ -56,20 +56,20 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $tag = $env:REL_TAG.Trim()
-          $title = "Vonmax ERP Automator $tag (Single-File .EXE)"
+          $title = "DigiFlow ERP Automator $tag (Single-File .EXE)"
           $notesFile = Join-Path $env:RUNNER_TEMP "release_notes.md"
           $notesLines = @(
-            '## Vonmax ERP Automator ({TAG}) — Bản tự động xuất bản mới nhất từ nhánh `main`',
+            '## DigiFlow ERP Automator ({TAG}) — Bản tự động xuất bản mới nhất từ nhánh `main`',
             '',
             '### Tải về & Sử dụng ngay (Chọn 1 trong 2 file `.exe` bên dưới):',
-            '1. **`VonmaxErpAutomator-Setup.exe` *(Khuyên dùng)***: Tải 1 file duy nhất này về và **nhấp đúp mở là tự cài đặt, tự tạo biểu tượng ngoài màn hình Desktop & Start Menu và tự bật ứng dụng chạy luôn ngay lập tức** (không cần quyền Admin, không cần tải thêm bất kỳ thư viện nào).',
-            '2. **`VonmaxErpAutomator-Portable.exe` *(Bản chạy trực tiếp không cài đặt)***: 1 file `.exe` độc lập duy nhất đã nhúng sẵn toàn bộ giao diện, icon, bộ đọc/ghi Excel và quy tắc Mã SP khách hàng — để ở đâu bấm mở chạy luôn ở đó.',
+            '1. **`DigiFlowErpAutomator-Setup.exe` *(Khuyên dùng)***: Tải 1 file duy nhất này về và **nhấp đúp mở là tự cài đặt, tự tạo biểu tượng ngoài màn hình Desktop & Start Menu và tự bật ứng dụng chạy luôn ngay lập tức** (không cần quyền Admin, không cần cài thêm bất kỳ thư viện nào).',
+            '2. **`DigiFlowErpAutomator-Portable.exe` *(Bản chạy trực tiếp không cài đặt)***: 1 file `.exe` độc lập duy nhất đã nhúng sẵn toàn bộ giao diện, icon, bộ đọc/ghi Excel và quy tắc Mã SP khách hàng — để ở đâu bấm mở chạy luôn ở đó.',
             '',
             '### Cập nhật tự động cho máy đã cài từ trước:',
             '- Trên các máy đã mở sẵn phần mềm, chỉ cần bấm nút màu xanh dương **"Cập nhật bản mới"** ở góc trên bên phải là phần mềm tự tải bản `{TAG}` này về nâng cấp và khởi động lại ngay (giữ nguyên 100% lịch sử đơn hàng & cấu hình riêng).',
             '',
             '### Tính năng tích hợp sẵn:',
-            '- Tự động nhập Đơn đặt hàng khách hàng (`COPI06`) từ Excel (`.xlsx`) vào **Digiwin Workflow ERP iGP**.',
+            '- Tự động nhập Đơn đặt hàng khách hàng (`COPI06`) từ Excel (`.xlsx`) vào **Workflow ERP iGP**.',
             '- Tự động tách lượt nhập tuần tự theo từng Khách hàng và tự ghi `Loại ĐĐH` + `Mã ĐĐH` vào file Excel.',
             '- Tích hợp sẵn quy tắc `PIONEER` (cắt từ dấu `/` + `4-`), `ESTEC / EVS / EVP / EIP` (lấy cụm số chính + `4-`) và bảng **Mã đặc biệt 1-1**.',
             '- Tự động kiểm tra, sửa chuẩn và đọc ngược xác nhận **`Đơn vị = PCS`** và **`ĐV tính giá = KG`** trên từng dòng hàng.',
@@ -84,9 +84,9 @@ jobs:
           if ($exists) {
             & gh release edit $tag --title $title --notes-file $notesFile --latest
             if ($LASTEXITCODE -ne 0) { throw "gh release edit failed" }
-            & gh release upload $tag .\dist\VonmaxErpAutomator-Setup.exe .\dist\VonmaxErpAutomator-Portable.exe --clobber
+            & gh release upload $tag .\dist\DigiFlowErpAutomator-Setup.exe .\dist\DigiFlowErpAutomator-Portable.exe --clobber
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed" }
           } else {
-            & gh release create $tag .\dist\VonmaxErpAutomator-Setup.exe .\dist\VonmaxErpAutomator-Portable.exe --target $env:TARGET_SHA --title $title --notes-file $notesFile --latest
+            & gh release create $tag .\dist\DigiFlowErpAutomator-Setup.exe .\dist\DigiFlowErpAutomator-Portable.exe --target $env:TARGET_SHA --title $title --notes-file $notesFile --latest
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }
           }

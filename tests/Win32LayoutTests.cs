@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Windows.Forms;
-using VonmaxErp.Modules.Copi06;
-using VonmaxErp.Win32;
+using DigiFlowErp.Modules.Copi06;
+using DigiFlowErp.Win32;
 
-namespace VonmaxErp.Tests
+namespace DigiFlowErp.Tests
 {
     public class Win32LayoutTests
     {

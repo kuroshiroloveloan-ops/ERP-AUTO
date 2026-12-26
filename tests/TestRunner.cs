@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
-namespace VonmaxErp.Tests
+namespace DigiFlowErp.Tests
 {
     [AttributeUsage(AttributeTargets.Method)]
     public sealed class FactAttribute : Attribute { }

@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
-using VonmaxErp.Excel;
+using DigiFlowErp.Excel;
 
-namespace VonmaxErp.Tests
+namespace DigiFlowErp.Tests
 {
     public class XlsxWorkbookTests
     {

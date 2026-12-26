@@ -5,10 +5,10 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using VonmaxErp.Core;
-using VonmaxErp.Excel;
+using DigiFlowErp.Core;
+using DigiFlowErp.Excel;
 
-namespace VonmaxErp.Modules.Copi06
+namespace DigiFlowErp.Modules.Copi06
 {
     public class Copi06AutomationRunner
     {

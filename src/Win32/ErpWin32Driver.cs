@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
-namespace VonmaxErp.Win32
+namespace DigiFlowErp.Win32
 {
     public class ControlSnapshot
     {

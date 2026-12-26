@@ -6,11 +6,12 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Microsoft.Win32;
 
-namespace VonmaxErp.Core
+namespace DigiFlowErp.Core
 {
     public static class SetupInstaller
     {
-        private const string UninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\VonmaxErpAutomator";
+        private const string UninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\DigiFlowErpAutomator";
+        private const string LegacyUninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\DigiFlowErpAutomator";
         private const int SHCNE_ASSOCCHANGED = 0x08000000;
         private const uint SHCNF_IDLIST = 0x0000;
 
@@ -20,7 +21,7 @@ namespace VonmaxErp.Core
         public static string GetDefaultInstallDirectory()
         {
             string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            return Path.Combine(Path.Combine(localAppData, "Programs"), "VonmaxErpAutomator");
+            return Path.Combine(Path.Combine(localAppData, "Programs"), "DigiFlowErpAutomator");
         }
 
         public static void StopRunningInstancesInDirectory(string installDir)
@@ -29,26 +30,30 @@ namespace VonmaxErp.Core
             string fullDir = Path.GetFullPath(installDir).TrimEnd('\\') + "\\";
             int currentPid = Process.GetCurrentProcess().Id;
 
-            Process[] procs = Process.GetProcessesByName("VonmaxErpAutomator");
-            foreach (Process p in procs)
+            string[] procNames = new string[] { "DigiFlowErpAutomator", "DigiFlowErpAutomator" };
+            foreach (string procName in procNames)
             {
-                try
+                Process[] procs = Process.GetProcessesByName(procName);
+                foreach (Process p in procs)
                 {
-                    if (p.Id == currentPid) continue;
-                    string exePath = p.MainModule != null ? p.MainModule.FileName : "";
-                    if (!string.IsNullOrEmpty(exePath) &&
-                        exePath.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase))
+                    try
                     {
-                        if (p.CloseMainWindow())
+                        if (p.Id == currentPid) continue;
+                        string exePath = p.MainModule != null ? p.MainModule.FileName : "";
+                        if (!string.IsNullOrEmpty(exePath) &&
+                            exePath.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase))
                         {
-                            if (p.WaitForExit(1500)) continue;
+                            if (p.CloseMainWindow())
+                            {
+                                if (p.WaitForExit(1500)) continue;
+                            }
+                            p.Kill();
+                            p.WaitForExit(1500);
                         }
-                        p.Kill();
-                        p.WaitForExit(1500);
                     }
-                }
-                catch
-                {
+                    catch
+                    {
+                    }
                 }
             }
         }
@@ -65,12 +70,11 @@ namespace VonmaxErp.Core
                 Directory.CreateDirectory(installDir);
             }
 
-            string targetExe = Path.Combine(installDir, "VonmaxErpAutomator.exe");
-            string tempExe = Path.Combine(installDir, "VonmaxErpAutomator.exe.new");
+            string targetExe = Path.Combine(installDir, "DigiFlowErpAutomator.exe");
+            string tempExe = Path.Combine(installDir, "DigiFlowErpAutomator.exe.new");
 
             File.WriteAllBytes(tempExe, exePayload);
 
-            // Replace executable atomically without touching existing config.json or logs\
             for (int attempt = 0; attempt < 6; attempt++)
             {
                 try
@@ -105,13 +109,27 @@ namespace VonmaxErp.Core
             string icoPath = Path.Combine(installDir, "app.ico");
             string iconLocation = File.Exists(icoPath) ? (icoPath + ",0") : (installedExePath + ",0");
 
-            string desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Vonmax ERP Automator.lnk");
-            string startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vonmax ERP Automator");
+            string desktopDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string programsDir = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+
+            // Clean up legacy brand shortcuts if upgrading
+            try
+            {
+                string oldDesktopLnk = Path.Combine(desktopDir, "DigiFlow ERP Automator.lnk");
+                if (File.Exists(oldDesktopLnk)) File.Delete(oldDesktopLnk);
+                string oldStartDir = Path.Combine(programsDir, "DigiFlow ERP Automator");
+                if (Directory.Exists(oldStartDir)) Directory.Delete(oldStartDir, true);
+                Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallRegSubKey, false);
+            }
+            catch { }
+
+            string desktopLnk = Path.Combine(desktopDir, "DigiFlow ERP Automator.lnk");
+            string startMenuDir = Path.Combine(programsDir, "DigiFlow ERP Automator");
             if (!Directory.Exists(startMenuDir))
             {
                 try { Directory.CreateDirectory(startMenuDir); } catch { }
             }
-            string startMenuLnk = Path.Combine(startMenuDir, "Vonmax ERP Automator.lnk");
+            string startMenuLnk = Path.Combine(startMenuDir, "DigiFlow ERP Automator.lnk");
 
             CreateWshShortcut(desktopLnk, installedExePath, installDir, iconLocation);
             CreateWshShortcut(startMenuLnk, installedExePath, installDir, iconLocation);
@@ -122,8 +140,8 @@ namespace VonmaxErp.Core
                 {
                     if (key != null)
                     {
-                        key.SetValue("DisplayName", "Vonmax ERP Automator", RegistryValueKind.String);
-                        key.SetValue("Publisher", "VIET NAM VONMAX CO., LTD", RegistryValueKind.String);
+                        key.SetValue("DisplayName", "DigiFlow ERP Automator", RegistryValueKind.String);
+                        key.SetValue("Publisher", "DigiFlow Software", RegistryValueKind.String);
                         key.SetValue("DisplayVersion", string.IsNullOrEmpty(appVersion) ? "1.0.0" : appVersion, RegistryValueKind.String);
                         key.SetValue("DisplayIcon", installedExePath, RegistryValueKind.String);
                         key.SetValue("InstallLocation", installDir, RegistryValueKind.String);
@@ -150,10 +168,10 @@ namespace VonmaxErp.Core
         {
             try
             {
-                string desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Vonmax ERP Automator.lnk");
+                string desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "DigiFlow ERP Automator.lnk");
                 if (File.Exists(desktopLnk)) File.Delete(desktopLnk);
 
-                string startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Vonmax ERP Automator");
+                string startMenuDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "DigiFlow ERP Automator");
                 if (Directory.Exists(startMenuDir)) Directory.Delete(startMenuDir, true);
             }
             catch
@@ -163,6 +181,7 @@ namespace VonmaxErp.Core
             try
             {
                 Registry.CurrentUser.DeleteSubKeyTree(UninstallRegSubKey, false);
+                Registry.CurrentUser.DeleteSubKeyTree(LegacyUninstallRegSubKey, false);
             }
             catch
             {
@@ -188,7 +207,7 @@ namespace VonmaxErp.Core
                 Type scType = sc.GetType();
                 scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { targetExePath });
                 scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { workingDir });
-                scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "Tự động nhập Đơn đặt hàng COPI06 & ERP Vonmax" });
+                scType.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "Tự động nhập liệu Đơn hàng Excel vào Workflow ERP iGP" });
                 scType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, sc, new object[] { iconLocation });
                 scType.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
             }

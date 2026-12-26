@@ -1,7 +1,7 @@
 using System;
 using System.Windows.Forms;
 
-namespace VonmaxErp.Core
+namespace DigiFlowErp.Core
 {
     public interface IErpModule
     {

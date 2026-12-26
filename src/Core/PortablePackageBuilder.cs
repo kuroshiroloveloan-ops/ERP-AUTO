@@ -3,7 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 
-namespace VonmaxErp.Core
+namespace DigiFlowErp.Core
 {
     public static class PortablePackageBuilder
     {
@@ -33,17 +33,17 @@ namespace VonmaxErp.Core
                 "chcp 65001 >nul",
                 "cd /d \"%~dp0\"",
                 "powershell -NoProfile -ExecutionPolicy Bypass -Command \"Get-ChildItem -Path '%~dp0' -Recurse -File | Unblock-File -ErrorAction SilentlyContinue\"",
-                "start \"\" \"%~dp0VonmaxErpAutomator.exe\""
+                "start \"\" \"%~dp0DigiFlowErpAutomator.exe\""
             }) + "\r\n";
 
             string quickGuide = string.Join("\r\n", new string[]
             {
                 "====================================================================",
-                "  HƯỚNG DẪN SỬ DỤNG NHANH — VONMAX ERP AUTOMATOR (CHẠY OFFLINE)",
+                "  HƯỚNG DẪN SỬ DỤNG NHANH — DIGIFLOW ERP AUTOMATOR (CHẠY OFFLINE)",
                 "====================================================================",
                 "",
-                "1. Giải nén toàn bộ thư mục [VonmaxErpAutomator] ra ổ đĩa (VD: D:\\VonmaxErpAutomator).",
-                "2. Nhấp đúp vào [Chay_Vonmax_ERP_Automator.bat] hoặc [VonmaxErpAutomator.exe] để mở.",
+                "1. Giải nén toàn bộ thư mục [DigiFlowErpAutomator] ra ổ đĩa (VD: D:\\DigiFlowErpAutomator).",
+                "2. Nhấp đúp vào [Chay_DigiFlow_ERP_Automator.bat] hoặc [DigiFlowErpAutomator.exe] để mở.",
                 "   - Có thể bấm nút [Tạo biểu tượng Desktop] ở góc trên bên phải để ghim ra màn hình chính.",
                 "   - Bộ quy tắc Mã SP khách hàng (Pioneer, ESTEC/EVS/EVP & Mã đặc biệt) đã được tích hợp sẵn",
                 "     trong file default_rules.json đi kèm.",
@@ -62,16 +62,16 @@ namespace VonmaxErp.Core
             using (var fs = new FileStream(targetZipPath, FileMode.Create, FileAccess.ReadWrite))
             using (var zip = new ZipArchive(fs, ZipArchiveMode.Create))
             {
-                ZipArchiveEntry exeEntry = zip.CreateEntry("VonmaxErpAutomator/VonmaxErpAutomator.exe", CompressionLevel.Optimal);
+                ZipArchiveEntry exeEntry = zip.CreateEntry("DigiFlowErpAutomator/DigiFlowErpAutomator.exe", CompressionLevel.Optimal);
                 using (var src = new FileStream(currentExePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 using (var dst = exeEntry.Open())
                 {
                     src.CopyTo(dst);
                 }
 
-                WriteTextEntry(zip, "VonmaxErpAutomator/default_rules.json", rulesJson, new UTF8Encoding(false));
-                WriteTextEntry(zip, "VonmaxErpAutomator/Chay_Vonmax_ERP_Automator.bat", launcherBat, new UTF8Encoding(false));
-                WriteTextEntry(zip, "VonmaxErpAutomator/HUONG_DAN_NHANH.txt", quickGuide, new UTF8Encoding(true));
+                WriteTextEntry(zip, "DigiFlowErpAutomator/default_rules.json", rulesJson, new UTF8Encoding(false));
+                WriteTextEntry(zip, "DigiFlowErpAutomator/Chay_DigiFlow_ERP_Automator.bat", launcherBat, new UTF8Encoding(false));
+                WriteTextEntry(zip, "DigiFlowErpAutomator/HUONG_DAN_NHANH.txt", quickGuide, new UTF8Encoding(true));
             }
 
             return targetZipPath;

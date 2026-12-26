@@ -4,7 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 
-namespace VonmaxErp.Tests
+namespace DigiFlowErp.Tests
 {
     public static class TestFixtures
     {

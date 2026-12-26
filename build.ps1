@@ -33,13 +33,13 @@ $rulesFile    = Join-Path $root "rules\default_rules.json"
 $embedArgs = @()
 if (Test-Path $icoFile) {
     $embedArgs += "/win32icon:$icoFile"
-    $embedArgs += "/resource:$icoFile,VonmaxErp.app.ico"
+    $embedArgs += "/resource:$icoFile,DigiFlowErp.app.ico"
 }
 if (Test-Path $manifestFile) {
     $embedArgs += "/win32manifest:$manifestFile"
 }
 if (Test-Path $rulesFile) {
-    $embedArgs += "/resource:$rulesFile,VonmaxErp.default_rules.json"
+    $embedArgs += "/resource:$rulesFile,DigiFlowErp.default_rules.json"
 }
 
 $tempVerFile = $null
@@ -49,7 +49,7 @@ if (-not [string]::IsNullOrWhiteSpace($Version)) {
     $parts = $cleanVer.Split('.')
     while ($parts.Count -lt 4) { $parts += "0" }
     $fourPartVer = ($parts[0..3] -join ".")
-    $tempVerFile = Join-Path $env:TEMP ("VonmaxBuildVer_" + [Guid]::NewGuid().ToString("N") + ".cs")
+    $tempVerFile = Join-Path $env:TEMP ("DigiFlowBuildVer_" + [Guid]::NewGuid().ToString("N") + ".cs")
     $verCode = "using System.Reflection;`r`n[assembly: AssemblyVersion(`"$fourPartVer`")]`r`n[assembly: AssemblyFileVersion(`"$fourPartVer`")]`r`n"
     [System.IO.File]::WriteAllText($tempVerFile, $verCode, [System.Text.Encoding]::UTF8)
     $verCompilerArgs += "/define:CUSTOM_BUILD_VERSION"
@@ -62,7 +62,7 @@ try {
         $testFiles = @(Get-ChildItem (Join-Path $root "tests") -Recurse -Filter "*.cs" | ForEach-Object { $_.FullName })
         $allTestSrc = $srcNoMain + $testFiles
         if ($tempVerFile) { $allTestSrc += $tempVerFile }
-        $testExe = Join-Path $bin "VonmaxErpTests.exe"
+        $testExe = Join-Path $bin "DigiFlowErpTests.exe"
         & $csc /nologo /utf8output /target:exe "/out:$testExe" @refs @embedArgs @verCompilerArgs @allTestSrc
         if ($LASTEXITCODE -ne 0) {
             throw "Test compilation failed with exit code $LASTEXITCODE"
@@ -74,7 +74,7 @@ try {
     }
 
     if (($BuildApp -and -not $Test) -or $Release) {
-        $appExe = Join-Path $bin "VonmaxErpAutomator.exe"
+        $appExe = Join-Path $bin "DigiFlowErpAutomator.exe"
         $appBuildSrc = $srcFiles
         if ($tempVerFile) { $appBuildSrc = $srcFiles + @($tempVerFile) }
         & $csc /nologo /utf8output /optimize+ /target:winexe "/out:$appExe" @refs @embedArgs @verCompilerArgs @appBuildSrc
@@ -88,12 +88,12 @@ try {
         $dist = Join-Path $root "dist"
         New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
-        $appExe = Join-Path $bin "VonmaxErpAutomator.exe"
-        $portableExe = Join-Path $dist "VonmaxErpAutomator-Portable.exe"
+        $appExe = Join-Path $bin "DigiFlowErpAutomator.exe"
+        $portableExe = Join-Path $dist "DigiFlowErpAutomator-Portable.exe"
         Copy-Item -Path $appExe -Destination $portableExe -Force
         Write-Host "Built single-file Portable EXE: $portableExe ($((Get-Item $portableExe).Length) bytes)"
 
-        $setupExe = Join-Path $dist "VonmaxErpAutomator-Setup.exe"
+        $setupExe = Join-Path $dist "DigiFlowErpAutomator-Setup.exe"
         $setupSrc = @(
             (Join-Path $root "installer\SetupProgram.cs"),
             (Join-Path $root "src\Core\SetupInstaller.cs")
@@ -104,11 +104,11 @@ try {
             "/r:System.Core.dll",
             "/r:System.Drawing.dll",
             "/r:System.Windows.Forms.dll",
-            "/resource:$appExe,VonmaxSetup.Payload.exe"
+            "/resource:$appExe,DigiFlowSetup.Payload.exe"
         )
         if (Test-Path $icoFile) {
             $setupArgs += "/win32icon:$icoFile"
-            $setupArgs += "/resource:$icoFile,VonmaxSetup.app.ico"
+            $setupArgs += "/resource:$icoFile,DigiFlowSetup.app.ico"
         }
         if (Test-Path $manifestFile) {
             $setupArgs += "/win32manifest:$manifestFile"

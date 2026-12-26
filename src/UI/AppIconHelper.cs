@@ -4,11 +4,11 @@ using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
-namespace VonmaxErp.UI
+namespace DigiFlowErp.UI
 {
     public static class AppIconHelper
     {
-        public const string EmbeddedResourceName = "VonmaxErp.app.ico";
+        public const string EmbeddedResourceName = "DigiFlowErp.app.ico";
         private static Icon _cachedIcon;
 
         public static Icon GetAppIcon()
@@ -54,7 +54,7 @@ namespace VonmaxErp.UI
             if (ico != null)
             {
                 form.Icon = ico;
-                form.Tag = "VonmaxCustomIcon";
+                form.Tag = "DigiFlowCustomIcon";
             }
         }
 

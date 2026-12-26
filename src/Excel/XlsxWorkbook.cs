@@ -7,7 +7,7 @@ using System.Linq;
 using System.Text;
 using System.Xml.Linq;
 
-namespace VonmaxErp.Excel
+namespace DigiFlowErp.Excel
 {
     public class XlsxCellUpdate
     {

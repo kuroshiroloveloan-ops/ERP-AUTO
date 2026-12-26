@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using VonmaxErp.Core;
-using VonmaxErp.Excel;
-using VonmaxErp.Modules.Copi06;
+using DigiFlowErp.Core;
+using DigiFlowErp.Excel;
+using DigiFlowErp.Modules.Copi06;
 
-namespace VonmaxErp.Tests
+namespace DigiFlowErp.Tests
 {
     public class FakeCopi06UiAdapter : ICopi06UiAdapter
     {

@@ -5,10 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using VonmaxErp.Core;
-using VonmaxErp.Excel;
+using DigiFlowErp.Core;
+using DigiFlowErp.Excel;
 
-namespace VonmaxErp.Modules.Copi06
+namespace DigiFlowErp.Modules.Copi06
 {
     public static class Copi06OrderParser
     {

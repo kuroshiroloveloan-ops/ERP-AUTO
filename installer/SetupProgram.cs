@@ -4,25 +4,25 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using VonmaxErp.Core;
+using DigiFlowErp.Core;
 
-[assembly: AssemblyTitle("Vonmax ERP Automator Setup")]
-[assembly: AssemblyDescription("Bộ cài đặt 1-click & khởi chạy ngay Vonmax ERP Automator")]
-[assembly: AssemblyCompany("VIET NAM VONMAX CO., LTD")]
-[assembly: AssemblyProduct("Vonmax ERP Automator")]
-[assembly: AssemblyCopyright("Copyright © 2026 VIET NAM VONMAX CO., LTD")]
+[assembly: AssemblyTitle("DigiFlow ERP Automator Setup")]
+[assembly: AssemblyDescription("Bộ cài đặt 1-click & khởi chạy ngay DigiFlow ERP Automator")]
+[assembly: AssemblyCompany("DigiFlow Software")]
+[assembly: AssemblyProduct("DigiFlow ERP Automator")]
+[assembly: AssemblyCopyright("Copyright © 2026 DigiFlow Software")]
 [assembly: ComVisible(false)]
 #if !CUSTOM_BUILD_VERSION
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
 #endif
 
-namespace VonmaxErp.Setup
+namespace DigiFlowErp.Setup
 {
     public static class SetupProgram
     {
-        private const string PayloadExeResource = "VonmaxSetup.Payload.exe";
-        private const string PayloadIconResource = "VonmaxSetup.app.ico";
+        private const string PayloadExeResource = "DigiFlowSetup.Payload.exe";
+        private const string PayloadIconResource = "DigiFlowSetup.app.ico";
 
         [STAThread]
         public static int Main(string[] args)
@@ -86,8 +86,8 @@ namespace VonmaxErp.Setup
                 if (launchAfterInstall)
                 {
                     MessageBox.Show(
-                        "Không thể khởi tạo Vonmax ERP Automator:\r\n" + ex.Message,
-                        "Vonmax ERP Automator Setup",
+                        "Không thể khởi tạo DigiFlow ERP Automator:\r\n" + ex.Message,
+                        "DigiFlow ERP Automator Setup",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Error);
                 }

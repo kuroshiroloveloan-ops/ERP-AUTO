@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-namespace VonmaxErp.Core
+namespace DigiFlowErp.Core
 {
     public class RulesBackupBundle
     {
