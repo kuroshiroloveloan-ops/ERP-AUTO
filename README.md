@@ -1,6 +1,24 @@
 # Vonmax ERP Automator
 
-Ứng dụng Windows Desktop chạy **độc lập 100% Offline** (không phụ thuộc AI, Internet hay thư viện cài ngoài) giúp tự động hóa nhập liệu từ file Excel **Bảng sắp xếp đơn hàng kinh doanh (`.xlsx`)** vào hệ thống **Digiwin Workflow ERP iGP** tại **VIET NAM VONMAX CO., LTD**.
+Ứng dụng Windows Desktop chạy **độc lập 100% Offline** (không phụ thuộc AI, Internet hay thư viện cài ngoài) giúp tự động hóa nhập liệu từ file Excel **Bảng sắp xếp đơn hàng kinh doanh (`.xlsx`)** vào hệ thống **Digiwin Workflow ERP iGP**.
+
+---
+
+## Cách tải từ GitHub và gửi cho đồng nghiệp sử dụng ngay
+
+Dự án đã được đóng gói để **bất kỳ máy Windows 10/11 nào cũng mở dùng được ngay mà không cần cài thêm phần mềm lập trình**:
+
+### Cách 1: Tải từ GitHub (`Code -> Download ZIP` hoặc `git clone`)
+1. Giải nén thư mục dự án ra máy tính (ví dụ: `D:\ERP-AUTO`).
+2. Nhấp đúp trực tiếp vào file **`Khoi_Dong_Vonmax_ERP_Automator.bat`** ở ngay thư mục ngoài cùng (hoặc chạy `bin\VonmaxErpAutomator.exe`):
+   - File `.bat` tự động mở khóa bảo mật file tải từ Internet, tự biên dịch/kiểm tra bản mới nhất, **tự tạo biểu tượng ngoài màn hình Desktop** và mở ứng dụng ngay.
+   - Toàn bộ quy tắc Mã SP khách hàng dùng chung nằm sẵn tại `rules/default_rules.json` (không chứa lịch sử hay đường dẫn file cá nhân).
+
+### Cách 2: Đóng gói gọn `.zip` ngay trong ứng dụng để gửi qua Zalo / Email
+- Ngay trên thanh tiêu đề trên cùng của phần mềm, bấm nút màu xanh lá **"Đóng gói gửi đồng nghiệp (.zip)"**.
+- Phần mềm sẽ xuất ra 1 file `.zip` gọn sạch (`~190 KB`) gồm `VonmaxErpAutomator.exe`, `Chay_Vonmax_ERP_Automator.bat`, `HUONG_DAN_NHANH.txt` và toàn bộ **Quy tắc Khách hàng & Mã đặc biệt** mới nhất của bạn (đã loại bỏ hoàn toàn đường dẫn cá nhân và lịch sử đơn đã nhập).
+
+---
 
 ## Tính năng chính
 
@@ -10,7 +28,7 @@
 - **Quy tắc chuyển đổi Mã SP linh hoạt & Mã đặc biệt**:
   - Mọi mã sản phẩm ERP đều chuẩn hóa tiền tố `4-`.
   - Tích hợp sẵn quy tắc `PIONEER` (cắt hậu tố từ dấu `/` trở đi, VD: `TYF7482-A/VI` -> `4-TYF7482-A`) và `ESTEC / EVS / EVP / EIP` (lấy cụm số chính, VD: `C12-769311` -> `4-769311`).
-  - Hỗ trợ 10 chế độ trích xuất linh hoạt để thêm quy tắc cho khách hàng mới + bảng **Mã đặc biệt 1-1** + Sao lưu/Khôi phục quy tắc ra file `.json`.
+  - Hỗ trợ 10 chế độ trích xuất linh hoạt + bảng **Mã đặc biệt 1-1** + tự đồng bộ quy tắc chung vào `rules/default_rules.json`.
 - **Ép chuẩn & đọc ngược kiểm chứng Đơn vị**:
   - Mặc định đảm bảo **`Đơn vị = PCS`** và **`ĐV tính giá = KG`** trên từng dòng hàng.
   - Nếu mã hàng trên ERP đang mặc định lệch đơn vị, phần mềm tự động chỉnh lại đúng `PCS` / `KG`, kích hoạt tính lại `SL đóng gói ĐĐH` và đọc ngược lại từ ô ERP để xác nhận trước khi sang dòng tiếp theo.
@@ -18,6 +36,7 @@
   - Tự động nhận diện đơn bù (`2202`) và đơn thương mại (`2201`), mã khách hàng mặc định `YW01`.
   - Tự động bỏ tích các dòng đã có sẵn `Mã ĐĐH` ở cột `M` để chống nhập trùng.
   - Đối chiếu `Tổng SL` trên chân trang `COPI06` khớp 100% với tổng số lượng Excel mới cho phép bấm **Vị trí lưu** và **Xác nhận**.
+  - Hỗ trợ cả giao diện ERP tiếng Việt lẫn tiếng Trung (Phồn thể / Giản thể).
   - Phím dừng khẩn cấp tức thì **`ESC`** hoặc **`F12`** (`< 100ms`).
   - Lưu nhật ký đối soát hàng tháng tại `bin/logs/history_yyyyMM.csv`.
 
@@ -26,16 +45,12 @@
 
 ---
 
-## Biên dịch & Chạy trên mọi máy Windows
-
-Dự án sử dụng trình biên dịch C# có sẵn của Windows (`.NET Framework 4.x` `csc.exe`), **không cần cài đặt Visual Studio hay .NET SDK**:
+## Biên dịch & Kiểm thử bằng dòng lệnh (Tùy chọn)
 
 ```powershell
-# Biên dịch ra file thực thi bin\VonmaxErpAutomator.exe
+# Biên dịch lại file thực thi bin\VonmaxErpAutomator.exe
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 
-# Chạy bộ kiểm thử tự động (Unit + Integration + UI Smoke Tests)
+# Chạy bộ kiểm thử tự động (25+ Unit, Integration & UI Smoke Tests — chạy độc lập trên mọi máy)
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
 ```
-
-Sau khi biên dịch, chạy `bin\VonmaxErpAutomator.exe` (có thể bấm nút **"Tạo biểu tượng Desktop"** ngay góc phải trên cùng của ứng dụng).

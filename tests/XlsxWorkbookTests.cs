@@ -9,13 +9,11 @@ namespace VonmaxErp.Tests
 {
     public class XlsxWorkbookTests
     {
-        private const string RealSampleXlsx = @"C:\Users\VONMAX-KDPC03\.gemini\antigravity\brain\06503698-c764-4461-accb-ed8412badcf0\.user_uploaded\media_1798165642218_5308642e.xlsx";
-
         [Fact]
         public void ReadSheet_SucceedsEvenWhileFileIsHeldOpenForWritingByWpsOrExcel()
         {
             string tempFile = Path.Combine(Path.GetTempPath(), "vonmax_lock_" + Guid.NewGuid().ToString("N") + ".xlsx");
-            File.Copy(RealSampleXlsx, tempFile, true);
+            TestFixtures.CreateSample23DecWorkbook(tempFile);
             try
             {
                 using (var writerLock = new FileStream(tempFile, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
@@ -88,7 +86,7 @@ namespace VonmaxErp.Tests
         public void WriteCells_UpdatesColumnsLMPreservingOtherCellsAndFailsCleanlyIfWriteLocked()
         {
             string tempFile = Path.Combine(Path.GetTempPath(), "vonmax_write_" + Guid.NewGuid().ToString("N") + ".xlsx");
-            File.Copy(RealSampleXlsx, tempFile, true);
+            TestFixtures.CreateSample23DecWorkbook(tempFile);
             try
             {
                 var updates = new List<XlsxCellUpdate>

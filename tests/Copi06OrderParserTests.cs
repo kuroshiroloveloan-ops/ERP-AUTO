@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using VonmaxErp.Core;
 using VonmaxErp.Excel;
 using VonmaxErp.Modules.Copi06;
@@ -8,34 +9,41 @@ namespace VonmaxErp.Tests
 {
     public class Copi06OrderParserTests
     {
-        private const string Real23DecXlsx = @"C:\Users\VONMAX-KDPC03\.gemini\antigravity\brain\06503698-c764-4461-accb-ed8412badcf0\.user_uploaded\media_1798165642218_5308642e.xlsx";
-
         [Fact]
         public void ParseSheet_Real23DecFile_ParsesAll9RowsDatesPrefixesAndExistingOrderNo()
         {
-            XlsxSheetData sheet = XlsxWorkbook.ReadSheet(Real23DecXlsx, "202507");
-            var cfg = new AppConfig();
-            List<Copi06OrderLine> lines = Copi06OrderParser.ParseSheet(sheet, cfg);
+            string samplePath = Path.Combine(Path.GetTempPath(), "vonmax_parse_" + Guid.NewGuid().ToString("N") + ".xlsx");
+            try
+            {
+                TestFixtures.CreateSample23DecWorkbook(samplePath);
+                XlsxSheetData sheet = XlsxWorkbook.ReadSheet(samplePath, "202507");
+                var cfg = new AppConfig();
+                List<Copi06OrderLine> lines = Copi06OrderParser.ParseSheet(sheet, cfg);
 
-            Assert.Equal(9, lines.Count, "9 order lines in 23.Dec.xlsx (footer HSAP-003-06A excluded)");
-            Assert.Equal(5, lines[0].ExcelRow, "First data row is row 5");
-            Assert.Equal("2026/12/23", lines[0].OrderDateErp, "OrderDate parsed from Excel OADate");
-            Assert.Equal("MRP-26-16828", lines[0].CustomerPo, "Customer PO");
-            Assert.Equal("4-608642", lines[0].ErpItemCode, "Prefixed ERP item code");
-            Assert.Equal(358000m, lines[0].QuantityPcs, "Quantity 358,000");
-            Assert.Equal("2027/02/15", lines[0].DeliveryDateErp, "DeliveryDate 2027/02/15");
-            Assert.Equal("20261223001", lines[0].ExistingErpOrderNo, "Existing ERP Order No in col M");
-            Assert.False(lines[0].Selected, "Auto-unchecked because col M already has ERP Order No");
+                Assert.Equal(9, lines.Count, "9 order lines in sample 23.Dec.xlsx (footer HSAP-003-06A excluded)");
+                Assert.Equal(5, lines[0].ExcelRow, "First data row is row 5");
+                Assert.Equal("2026/12/23", lines[0].OrderDateErp, "OrderDate parsed from Excel OADate");
+                Assert.Equal("MRP-26-16828", lines[0].CustomerPo, "Customer PO");
+                Assert.Equal("4-608642", lines[0].ErpItemCode, "Prefixed ERP item code");
+                Assert.Equal(358000m, lines[0].QuantityPcs, "Quantity 358,000");
+                Assert.Equal("2027/02/15", lines[0].DeliveryDateErp, "DeliveryDate 2027/02/15");
+                Assert.Equal("20261223001", lines[0].ExistingErpOrderNo, "Existing ERP Order No in col M");
+                Assert.False(lines[0].Selected, "Auto-unchecked because col M already has ERP Order No");
 
-            // Simulate user checking the first 2 sample items (like the live demo)
-            lines[0].Selected = true;
-            lines[1].Selected = true;
-            List<Copi06OrderBatch> batches = Copi06OrderParser.BuildBatches(lines, cfg);
-            Assert.Equal(1, batches.Count, "Grouped into 1 PO batch");
-            Assert.Equal("2201", batches[0].OrderType, "Batch OrderType");
-            Assert.Equal("YW01", batches[0].CustomerCode, "Batch CustomerCode always YW01");
-            Assert.Equal(2, batches[0].Lines.Count, "2 selected lines");
-            Assert.Equal(520000m, batches[0].TotalQuantityPcs, "TotalQty = 358000 + 162000 = 520000");
+                // Simulate user checking the first 2 sample items (like the live demo)
+                lines[0].Selected = true;
+                lines[1].Selected = true;
+                List<Copi06OrderBatch> batches = Copi06OrderParser.BuildBatches(lines, cfg);
+                Assert.Equal(1, batches.Count, "Grouped into 1 PO batch");
+                Assert.Equal("2201", batches[0].OrderType, "Batch OrderType");
+                Assert.Equal("YW01", batches[0].CustomerCode, "Batch CustomerCode always YW01");
+                Assert.Equal(2, batches[0].Lines.Count, "2 selected lines");
+                Assert.Equal(520000m, batches[0].TotalQuantityPcs, "TotalQty = 358000 + 162000 = 520000");
+            }
+            finally
+            {
+                if (File.Exists(samplePath)) File.Delete(samplePath);
+            }
         }
 
         [Fact]

@@ -86,6 +86,15 @@ namespace VonmaxErp.Tests
             Assert.Equal(new IntPtr(69486), mapUnmax.LoaiDdhEdit, "Unmax LoaiDdhEdit");
             Assert.Equal(new IntPtr(69444), mapUnmax.MaDdhKhEdit, "Unmax MaDdhKhEdit");
             Assert.Equal(new IntPtr(69406), mapUnmax.TongSlEdit, "Unmax TongSlEdit");
+
+            // Snapshot 3: Colleague ERP profile using Simplified Chinese ribbon/tab captions ("编辑", "保存", "校验", "交易资料(一)")
+            var simplifiedControls = new List<ControlSnapshot>(unmaxControls);
+            simplifiedControls[1] = new ControlSnapshot(69324, 69322, "TdxRibbonGroupBarControl", "编辑", 1, 60, 144, 92);
+            simplifiedControls[2] = new ControlSnapshot(69346, 69322, "TdxRibbonGroupBarControl", "保存", 483, 60, 80, 92);
+            simplifiedControls[3] = new ControlSnapshot(69362, 69322, "TdxRibbonGroupBarControl", "校验", 563, 60, 126, 92);
+            simplifiedControls[10] = new ControlSnapshot(69436, 396854, "TcxTabSheet", "交易资料(一)", 38, 255, 969, 153);
+            Copi06FormMap mapSimplified = Copi06FormMap.Resolve(new IntPtr(331356), simplifiedControls);
+            Assert.True(mapSimplified.IsComplete(), "Simplified Chinese ERP profile resolves 100% of COPI06 controls");
         }
 
         [Fact]

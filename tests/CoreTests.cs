@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using VonmaxErp.Core;
 
 namespace VonmaxErp.Tests
@@ -75,6 +76,60 @@ namespace VonmaxErp.Tests
             finally
             {
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Fact]
+        public void AppConfig_FirstRunOnAnotherComputer_LoadsSharedDefaultRulesJsonAndCreatesCleanZipPackage()
+        {
+            string tempRoot = Path.Combine(Path.GetTempPath(), "vonmax_share_" + Guid.NewGuid().ToString("N"));
+            string rulesDir = Path.Combine(tempRoot, "rules");
+            string binDir = Path.Combine(tempRoot, "bin");
+            Directory.CreateDirectory(rulesDir);
+            Directory.CreateDirectory(binDir);
+            try
+            {
+                // Author customizes rules + special code on Machine A and syncs shared default_rules.json
+                var authorCfg = new AppConfig();
+                authorCfg.LastOpenedExcelPath = @"D:\PrivateFolder\DonHangNoiBo.xlsx";
+                ItemCodeRuleEngine.UpsertSpecialItem(authorCfg, "PIONEER TPV", "TYF9999-X/VI", "4-TYF9999-SPECIAL", "Shared team rule");
+
+                string authorCfgPath = Path.Combine(binDir, "config.json");
+                authorCfg.Save(authorCfgPath);
+                authorCfg.SyncSharedDefaultRulesIfPresent(authorCfgPath);
+
+                string sharedRulesPath = Path.Combine(rulesDir, "default_rules.json");
+                Assert.True(File.Exists(sharedRulesPath), "rules/default_rules.json auto-synced for Git");
+
+                // Simulate Colleague Machine B after git clone (no bin/config.json exists yet, only rules/default_rules.json)
+                File.Delete(authorCfgPath);
+                AppConfig colleagueCfg = AppConfig.Load(authorCfgPath);
+                Assert.Equal("", colleagueCfg.LastOpenedExcelPath, "Colleague starts with clean empty LastOpenedExcelPath");
+                Assert.Equal("PCS", colleagueCfg.TargetUnit, "Colleague gets PCS default");
+                Assert.Equal("KG", colleagueCfg.TargetPricingUnit, "Colleague gets KG pricing unit default");
+                Assert.Equal("4-TYF9999-SPECIAL",
+                    ItemCodeRuleEngine.Transform("TYF9999-X/VI", "PIONEER TPV", colleagueCfg).ErpItemCode,
+                    "Colleague automatically inherits shared special item rules from rules/default_rules.json");
+
+                // Verify PortablePackageBuilder produces self-contained .zip without personal paths or logs
+                string fakeExe = Path.Combine(binDir, "VonmaxErpAutomator.exe");
+                File.WriteAllBytes(fakeExe, new byte[] { 0x4D, 0x5A, 0x90, 0x00 });
+                string zipPath = Path.Combine(tempRoot, "VonmaxErpAutomator_Share.zip");
+                PortablePackageBuilder.BuildShareableZip(zipPath, fakeExe, authorCfg);
+
+                Assert.True(File.Exists(zipPath), "Shareable .zip package created");
+                using (ZipArchive zip = ZipFile.OpenRead(zipPath))
+                {
+                    Assert.True(zip.GetEntry("VonmaxErpAutomator/VonmaxErpAutomator.exe") != null, "Contains .exe");
+                    Assert.True(zip.GetEntry("VonmaxErpAutomator/default_rules.json") != null, "Contains shared default_rules.json");
+                    Assert.True(zip.GetEntry("VonmaxErpAutomator/Chay_Vonmax_ERP_Automator.bat") != null, "Contains 1-click .bat launcher");
+                    Assert.True(zip.GetEntry("VonmaxErpAutomator/HUONG_DAN_NHANH.txt") != null, "Contains quick guide");
+                    Assert.True(zip.GetEntry("VonmaxErpAutomator/config.json") == null, "Does NOT leak personal config.json");
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
             }
         }
     }

@@ -1,5 +1,9 @@
-bin/
+# Chỉ giữ lại file thực thi độc lập VonmaxErpAutomator.exe để người khác tải về dùng được ngay;
+# loại bỏ hoàn toàn cấu hình cá nhân, lịch sử log, và file tạm.
+bin/*
+!bin/VonmaxErpAutomator.exe
 logs/
 .superpowers/
 *.pdb
 config.json
+*_ĐãNhậpERP.xlsx

@@ -78,9 +78,12 @@ namespace VonmaxErp.Modules.Copi06
             foreach (ControlSnapshot c in controls.Where(c => c.ClassName == "TdxRibbonGroupBarControl"))
             {
                 string t = (c.Text ?? "").Trim();
-                if (t == "編輯") map.RibbonEditGroup = c.Hwnd;
-                else if (t == "儲存") map.RibbonSaveGroup = c.Hwnd;
-                else if (t == "校驗") map.RibbonVerifyGroup = c.Hwnd;
+                if (t == "編輯" || t == "编辑" || string.Equals(t, "Chỉnh sửa", StringComparison.OrdinalIgnoreCase) || string.Equals(t, "Edit", StringComparison.OrdinalIgnoreCase))
+                    map.RibbonEditGroup = c.Hwnd;
+                else if (t == "儲存" || t == "保存" || string.Equals(t, "Lưu", StringComparison.OrdinalIgnoreCase) || string.Equals(t, "Save", StringComparison.OrdinalIgnoreCase))
+                    map.RibbonSaveGroup = c.Hwnd;
+                else if (t == "校驗" || t == "校验" || string.Equals(t, "Xác nhận", StringComparison.OrdinalIgnoreCase) || string.Equals(t, "Verify", StringComparison.OrdinalIgnoreCase))
+                    map.RibbonVerifyGroup = c.Hwnd;
             }
 
             // Locate TPanels that directly parent TFDBEdits (Header panel at top ~ry=150, Footer panel at bottom ~ry=550-595)
@@ -117,11 +120,13 @@ namespace VonmaxErp.Modules.Copi06
                 map.TongSlDongGoiEdit = FindNearestEdit(fEdits, footer.RelX + 701, footer.RelY + 5, 35);
             }
 
-            // Middle PageControl & DL GD (1)
+            // Middle PageControl & DL GD (1) / 交易資料(一) / 交易资料(一)
             ControlSnapshot dlGd1 = controls.FirstOrDefault(c =>
                 c.ClassName == "TcxTabSheet" &&
                 c.Text != null &&
-                c.Text.IndexOf("DL GD (1)", StringComparison.OrdinalIgnoreCase) >= 0);
+                (c.Text.IndexOf("DL GD (1)", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 c.Text.IndexOf("交易資料(一)", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 c.Text.IndexOf("交易资料(一)", StringComparison.OrdinalIgnoreCase) >= 0));
 
             if (dlGd1 != null)
             {
@@ -255,11 +260,27 @@ namespace VonmaxErp.Modules.Copi06
         public static bool IsF2LookupPopupReady(IList<ControlSnapshot> children)
         {
             if (children == null || children.Count == 0) return false;
-            bool hasAgreeBtn = children.Any(c =>
-                c.Text != null && string.Equals(c.Text.Trim(), "Đồng ý", StringComparison.OrdinalIgnoreCase));
+            bool hasAgreeBtn = children.Any(c => IsAgreeButtonCaption(c.Text));
             bool hasGrid = children.Any(c =>
                 c.ClassName == "TcxGridSite" || c.ClassName == "TcxGrid");
             return hasAgreeBtn && hasGrid;
+        }
+
+        private static bool IsAgreeButtonCaption(string text)
+        {
+            string t = (text ?? "").Trim();
+            return string.Equals(t, "Đồng ý", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(t, "OK", StringComparison.OrdinalIgnoreCase) ||
+                   t == "確定" || t == "确定";
+        }
+
+        private static bool IsConfirmButtonCaption(string text)
+        {
+            string t = (text ?? "").Trim();
+            return string.Equals(t, "Xác nhận", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(t, "Đồng ý", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(t, "OK", StringComparison.OrdinalIgnoreCase) ||
+                   t == "確定" || t == "确定";
         }
 
         public static bool IsGeneratedOrderNoUpdated(string currentNo, string prevNo, string prevDate, string targetDate)
@@ -753,7 +774,7 @@ namespace VonmaxErp.Modules.Copi06
                 if (!NativeWin32.GetWindowRect(f2Win, out curRect)) return false;
                 if (hasPrevRect && curRect.Left == prevF2Rect.Left && curRect.Top == prevF2Rect.Top)
                 {
-                    agreeBtn = FindChildButtonByText(f2Win, "Đồng ý");
+                    agreeBtn = FindChildButtonByPredicate(f2Win, IsAgreeButtonCaption);
                     ControlSnapshot gs = f2Children.FirstOrDefault(c => c.ClassName == "TcxGridSite");
                     f2GridSite = gs != null ? gs.Hwnd : IntPtr.Zero;
                     return agreeBtn != IntPtr.Zero;
@@ -988,7 +1009,7 @@ namespace VonmaxErp.Modules.Copi06
             }
 
             SleepCancelable(StepDelayMs);
-            IntPtr confirmBtn = FindChildButtonByText(confirmDlg, "Xác nhận");
+            IntPtr confirmBtn = FindChildButtonByPredicate(confirmDlg, IsConfirmButtonCaption);
             if (confirmBtn != IntPtr.Zero)
                 ErpWin32Driver.ClickControlCenter(confirmBtn);
             else
@@ -1156,12 +1177,12 @@ namespace VonmaxErp.Modules.Copi06
             });
         }
 
-        private static IntPtr FindChildButtonByText(IntPtr dlgHwnd, string buttonText)
+        private static IntPtr FindChildButtonByPredicate(IntPtr dlgHwnd, Func<string, bool> matchCaption)
         {
             List<ControlSnapshot> children = ErpWin32Driver.SnapshotVisibleChildren(dlgHwnd);
             foreach (ControlSnapshot c in children)
             {
-                if (c.Text != null && string.Equals(c.Text.Trim(), buttonText, StringComparison.OrdinalIgnoreCase))
+                if (c.Text != null && matchCaption != null && matchCaption(c.Text))
                 {
                     return c.Hwnd;
                 }

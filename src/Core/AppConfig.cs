@@ -54,7 +54,9 @@ namespace VonmaxErp.Core
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
-                return new AppConfig();
+                var fresh = new AppConfig();
+                TrySeedFromSharedDefaultRules(fresh, path);
+                return fresh;
             }
             try
             {
@@ -108,6 +110,68 @@ namespace VonmaxErp.Core
             catch
             {
                 return new AppConfig();
+            }
+        }
+
+        public void SyncSharedDefaultRulesIfPresent(string configPath)
+        {
+            if (string.IsNullOrEmpty(configPath)) return;
+            try
+            {
+                string cfgDir = Path.GetDirectoryName(Path.GetFullPath(configPath));
+                if (string.IsNullOrEmpty(cfgDir)) return;
+
+                // Check sibling ../rules/ directory (standard repo layout: bin/config.json -> rules/default_rules.json)
+                DirectoryInfo parent = Directory.GetParent(cfgDir);
+                if (parent != null)
+                {
+                    string repoRulesDir = Path.Combine(parent.FullName, "rules");
+                    if (Directory.Exists(repoRulesDir))
+                    {
+                        string target = Path.Combine(repoRulesDir, "default_rules.json");
+                        File.WriteAllText(target, ItemCodeRuleEngine.ExportRulesJson(this), Encoding.UTF8);
+                    }
+                }
+
+                // Also update local default_rules.json if running inside a portable shared package
+                string portableRules = Path.Combine(cfgDir, "default_rules.json");
+                if (File.Exists(portableRules))
+                {
+                    File.WriteAllText(portableRules, ItemCodeRuleEngine.ExportRulesJson(this), Encoding.UTF8);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static void TrySeedFromSharedDefaultRules(AppConfig target, string configPath)
+        {
+            if (target == null || string.IsNullOrEmpty(configPath)) return;
+            try
+            {
+                string cfgDir = Path.GetDirectoryName(Path.GetFullPath(configPath));
+                if (string.IsNullOrEmpty(cfgDir)) return;
+
+                string localRules = Path.Combine(cfgDir, "default_rules.json");
+                if (File.Exists(localRules))
+                {
+                    ItemCodeRuleEngine.ImportRulesJson(target, File.ReadAllText(localRules, Encoding.UTF8));
+                    return;
+                }
+
+                DirectoryInfo parent = Directory.GetParent(cfgDir);
+                if (parent != null)
+                {
+                    string repoRules = Path.Combine(parent.FullName, "rules", "default_rules.json");
+                    if (File.Exists(repoRules))
+                    {
+                        ItemCodeRuleEngine.ImportRulesJson(target, File.ReadAllText(repoRules, Encoding.UTF8));
+                    }
+                }
+            }
+            catch
+            {
             }
         }
 

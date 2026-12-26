@@ -10,8 +10,6 @@ namespace VonmaxErp.Tests
 {
     public class UiSmokeTests
     {
-        private const string Real23DecXlsx = @"C:\Users\VONMAX-KDPC03\.gemini\antigravity\brain\06503698-c764-4461-accb-ed8412badcf0\.user_uploaded\media_1798165642218_5308642e.xlsx";
-
         [Fact]
         public void MainForm_RegistersExtensibleModulesAndLoadsRealExcelIntoCopi06View()
         {
@@ -19,6 +17,7 @@ namespace VonmaxErp.Tests
             Directory.CreateDirectory(tempDir);
             try
             {
+                string sampleXlsx = TestFixtures.CreateSample23DecWorkbook(Path.Combine(tempDir, "Sample23Dec.xlsx"));
                 string cfgPath = Path.Combine(tempDir, "config.json");
                 File.WriteAllText(cfgPath, "{\"DefaultOrderType\":\"2201\",\"TargetUnit\":\"PCS\",\"RuleSchemaVersion\":2}");
                 AppConfig cfg = AppConfig.Load(cfgPath);
@@ -37,8 +36,8 @@ namespace VonmaxErp.Tests
                     Copi06ModuleView view = copi06.ActiveView;
                     Assert.True(view != null, "Copi06ModuleView instantiated");
                     Assert.True(view.IsConfigToolbarFullyVisible(), "All toolbar controls including ĐV=PCS, ĐV giá=KG and Kiểm tra COPI06 fit without clipping");
-                    view.LoadExcelFile(Real23DecXlsx);
-                    Assert.Equal(9, view.LoadedLineCount, "9 lines loaded into DataGridView from 23.Dec.xlsx");
+                    view.LoadExcelFile(sampleXlsx);
+                    Assert.Equal(9, view.LoadedLineCount, "9 lines loaded into DataGridView from sample 23.Dec.xlsx");
 
                     // Verify ItemRulesDialog live preview & instant grid re-application
                     using (var dlg = new ItemRulesDialog(cfg))

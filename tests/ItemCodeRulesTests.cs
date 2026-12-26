@@ -9,8 +9,6 @@ namespace VonmaxErp.Tests
 {
     public class ItemCodeRulesTests
     {
-        private const string Real22DecXlsx = @"\\VONMAX-TERMINALB\業務部(Kinh doanh)\ĐƠN KHÁCH HÀNG\2026\12.2026\Đơn hàng của khách hàng 22.Dec.xlsx";
-
         [Fact]
         public void DefaultPioneerRule_TruncatesEverythingFromSlashOnwardAndPrepends4Dash()
         {
@@ -94,13 +92,21 @@ namespace VonmaxErp.Tests
         [Fact]
         public void Real22DecFile_PioneerTpvRows_AllTransformToClean4DashWithoutSlashVi()
         {
-            if (!File.Exists(Real22DecXlsx)) return;
-            XlsxSheetData sheet = XlsxWorkbook.ReadSheet(Real22DecXlsx, "202507");
-            List<Copi06OrderLine> lines = Copi06OrderParser.ParseSheet(sheet, new AppConfig());
+            string tempXlsx = Path.Combine(Path.GetTempPath(), "vonmax_tpv_" + Guid.NewGuid().ToString("N") + ".xlsx");
+            try
+            {
+                TestFixtures.CreateSample23DecWorkbook(tempXlsx);
+                XlsxSheetData sheet = XlsxWorkbook.ReadSheet(tempXlsx, "202507");
+                List<Copi06OrderLine> lines = Copi06OrderParser.ParseSheet(sheet, new AppConfig());
 
-            Assert.Equal("4-TYF5047-A", lines[0].ErpItemCode, "Row 5 TYF5047-A/VI -> 4-TYF5047-A");
-            Assert.Equal("4-TYF5060-A", lines[6].ErpItemCode, "Row 11 TYF5060-A/VI-02 -> 4-TYF5060-A");
-            Assert.Equal("4-720731", lines[27].ErpItemCode, "Row 32 ESTEC EVP C02-720731 -> 4-720731 via built-in ESTEC/EVP/EVS rule");
+                Assert.Equal("4-TYF5047-A", lines[2].ErpItemCode, "Row 7 PIONEER TPV TYF5047-A/VI -> 4-TYF5047-A");
+                Assert.Equal("4-769311", lines[3].ErpItemCode, "Row 8 ESTEC EVP C12-769311 -> 4-769311 via built-in ESTEC rule");
+                Assert.Equal("4-739793", lines[4].ErpItemCode, "Row 9 ESTEC EVS C02-739793 -> 4-739793 via built-in ESTEC rule");
+            }
+            finally
+            {
+                if (File.Exists(tempXlsx)) File.Delete(tempXlsx);
+            }
         }
 
         [Fact]

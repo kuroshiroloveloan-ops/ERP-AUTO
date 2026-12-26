@@ -1,11 +1,13 @@
-param(
+﻿param(
     [switch]$Test,
     [switch]$BuildApp = $true
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$csc  = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$csc64 = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$csc32 = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe"
+$csc   = if (Test-Path $csc64) { $csc64 } elseif (Test-Path $csc32) { $csc32 } else { throw "Không tìm thấy trình biên dịch .NET Framework 4.x csc.exe trên Windows!" }
 $bin  = Join-Path $root "bin"
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 

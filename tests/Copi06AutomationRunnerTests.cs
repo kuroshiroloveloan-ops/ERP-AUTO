@@ -218,20 +218,25 @@ namespace VonmaxErp.Tests
         [Fact]
         public void RunBatches_MultiCustomerAutoWriteBack_WritesEachCustomerOrderNoToExcelImmediatelyAndContinuesIfLocked()
         {
-            string realSample = @"C:\Users\VONMAX-KDPC03\.gemini\antigravity\brain\06503698-c764-4461-accb-ed8412badcf0\.user_uploaded\media_1798165642218_5308642e.xlsx";
             string tempDir = Path.Combine(Path.GetTempPath(), "vonmax_multicust_" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(tempDir);
             try
             {
                 string workXlsx = Path.Combine(tempDir, "DonHang_MultiCust.xlsx");
-                File.Copy(realSample, workXlsx, true);
+                TestFixtures.CreateSample23DecWorkbook(workXlsx);
 
-                // Prepare 3 customers (TPV row 5, EVS row 6, EVP row 7) with empty Col L & Col M
+                // Prepare 3 customers (TPV row 5, EVS row 6, EVP row 7) with empty Col L & Col M and already-entered rows 8..13
                 XlsxWorkbook.WriteCells(workXlsx, "202507", new List<XlsxCellUpdate>
                 {
                     new XlsxCellUpdate(5, 2, "TPV-PO1"), new XlsxCellUpdate(5, 3, "TYF7482-A/VI"), new XlsxCellUpdate(5, 4, "PIONEER TPV"), new XlsxCellUpdate(5, 12, ""), new XlsxCellUpdate(5, 13, ""),
                     new XlsxCellUpdate(6, 2, "EVS-PO1"), new XlsxCellUpdate(6, 3, "C02-739793"),   new XlsxCellUpdate(6, 4, "ESTEC EVS"),   new XlsxCellUpdate(6, 12, ""), new XlsxCellUpdate(6, 13, ""),
-                    new XlsxCellUpdate(7, 2, "EVP-PO1"), new XlsxCellUpdate(7, 3, "C12-769311"),   new XlsxCellUpdate(7, 4, "ESTEC EVP"),   new XlsxCellUpdate(7, 12, ""), new XlsxCellUpdate(7, 13, "")
+                    new XlsxCellUpdate(7, 2, "EVP-PO1"), new XlsxCellUpdate(7, 3, "C12-769311"),   new XlsxCellUpdate(7, 4, "ESTEC EVP"),   new XlsxCellUpdate(7, 12, ""), new XlsxCellUpdate(7, 13, ""),
+                    new XlsxCellUpdate(8, 13, "20261223999"),
+                    new XlsxCellUpdate(9, 13, "20261223999"),
+                    new XlsxCellUpdate(10, 13, "20261223999"),
+                    new XlsxCellUpdate(11, 13, "20261223999"),
+                    new XlsxCellUpdate(12, 13, "20261223999"),
+                    new XlsxCellUpdate(13, 13, "20261223999")
                 });
 
                 var cfg = new AppConfig();

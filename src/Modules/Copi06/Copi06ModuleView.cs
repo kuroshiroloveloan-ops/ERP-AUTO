@@ -659,6 +659,7 @@ namespace VonmaxErp.Modules.Copi06
                 if (dlg.ShowDialog(this) == DialogResult.OK)
                 {
                     _config.Save(_configPath);
+                    _config.SyncSharedDefaultRulesIfPresent(_configPath);
                     ReapplyRulesAndRefreshGrid();
                     AppendLog(string.Format("Đã cập nhật Quy tắc Mã SP ({0} quy tắc Khách hàng, {1} Mã đặc biệt).",
                         _config.CustomerRules != null ? _config.CustomerRules.Count : 0,
@@ -688,6 +689,7 @@ namespace VonmaxErp.Modules.Copi06
                 if (dlg.ShowDialog(this) == DialogResult.OK)
                 {
                     _config.Save(_configPath);
+                    _config.SyncSharedDefaultRulesIfPresent(_configPath);
                     ReapplyRulesAndRefreshGrid();
                     AppendLog("Đã lưu Mã đặc biệt mới và cập nhật lại bảng xem trước.");
                 }
@@ -723,9 +725,35 @@ namespace VonmaxErp.Modules.Copi06
                 string rootFolder = _config.DefaultOrdersFolder;
                 if (string.IsNullOrEmpty(rootFolder) || !Directory.Exists(rootFolder))
                 {
-                    MessageBox.Show("Không truy cập được thư mục mặc định:\r\n" + rootFolder + "\r\nBạn vui lòng bấm 'Chọn file...' nhé.",
-                        "Không tìm thấy thư mục", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
+                    // Fallback 1: Directory of LastOpenedExcelPath on this colleague's PC
+                    string lastDir = !string.IsNullOrEmpty(_config.LastOpenedExcelPath)
+                        ? Path.GetDirectoryName(_config.LastOpenedExcelPath)
+                        : "";
+                    if (!string.IsNullOrEmpty(lastDir) && Directory.Exists(lastDir))
+                    {
+                        rootFolder = lastDir;
+                    }
+                    else
+                    {
+                        // Fallback 2: Let colleague choose their default orders folder once and save it
+                        DialogResult pickDr = MessageBox.Show(this,
+                            "Máy tính này chưa kết nối tới thư mục mạng mặc định:\r\n" + (_config.DefaultOrdersFolder ?? "(trống)") +
+                            "\r\n\r\nBạn có muốn chọn thư mục chứa đơn hàng Excel trên máy bạn để làm mặc định cho nút 'Mở file mới nhất' không?",
+                            "Chọn thư mục đơn hàng mặc định",
+                            MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Question);
+                        if (pickDr != DialogResult.Yes) return;
+
+                        using (var fbd = new FolderBrowserDialog())
+                        {
+                            fbd.Description = "Chọn thư mục chứa các file Excel đơn hàng hàng ngày (.xlsx)";
+                            if (fbd.ShowDialog(this) != DialogResult.OK || string.IsNullOrEmpty(fbd.SelectedPath))
+                                return;
+                            _config.DefaultOrdersFolder = fbd.SelectedPath;
+                            _config.Save(_configPath);
+                            rootFolder = fbd.SelectedPath;
+                        }
+                    }
                 }
 
                 FileInfo newest = new DirectoryInfo(rootFolder)

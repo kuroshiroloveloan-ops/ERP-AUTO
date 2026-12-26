@@ -77,11 +77,25 @@ namespace VonmaxErp.UI
                 Location = new Point(14, 12)
             };
 
+            var btnShareZip = new Button
+            {
+                Text = "Đóng gói gửi đồng nghiệp (.zip)",
+                Size = new Size(202, 28),
+                Location = new Point(542, 9),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                BackColor = Color.FromArgb(22, 101, 52),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnShareZip.FlatAppearance.BorderColor = Color.FromArgb(74, 222, 128);
+            btnShareZip.Click += delegate { ExportPortableZipForColleague(); };
+
             var btnHistory = new Button
             {
                 Text = "Lịch sử đơn đã nhập (CSV)",
-                Size = new Size(175, 28),
-                Location = new Point(700, 9),
+                Size = new Size(172, 28),
+                Location = new Point(752, 9),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = Color.FromArgb(51, 65, 85),
                 ForeColor = Color.White,
@@ -95,7 +109,7 @@ namespace VonmaxErp.UI
             {
                 Text = "Tạo biểu tượng Desktop",
                 Size = new Size(168, 28),
-                Location = new Point(884, 9),
+                Location = new Point(932, 9),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = Color.FromArgb(14, 116, 144),
                 ForeColor = Color.White,
@@ -105,8 +119,9 @@ namespace VonmaxErp.UI
             btnDesktop.FlatAppearance.BorderColor = Color.FromArgb(56, 189, 248);
             btnDesktop.Click += delegate { CreateShortcutOnDesktop(); };
 
-            header.Width = 1064;
+            header.Width = 1110;
             header.Controls.Add(lblBrand);
+            header.Controls.Add(btnShareZip);
             header.Controls.Add(btnHistory);
             header.Controls.Add(btnDesktop);
 
@@ -182,6 +197,47 @@ namespace VonmaxErp.UI
             else
             {
                 _txtLog.AppendText(line);
+            }
+        }
+
+        private void ExportPortableZipForColleague()
+        {
+            try
+            {
+                using (var sfd = new SaveFileDialog())
+                {
+                    sfd.Title = "Xuất gói phần mềm gọn sạch (.zip) để gửi cho đồng nghiệp";
+                    sfd.Filter = "Gói chia sẻ ZIP (*.zip)|*.zip";
+                    sfd.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                    sfd.FileName = string.Format("VonmaxErpAutomator_{0:yyyyMMdd}.zip", DateTime.Now);
+
+                    if (sfd.ShowDialog(this) != DialogResult.OK) return;
+
+                    string exePath = Assembly.GetExecutingAssembly().Location;
+                    AppConfig latestCfg = File.Exists(_configPath) ? AppConfig.Load(_configPath) : _config;
+                    latestCfg.SyncSharedDefaultRulesIfPresent(_configPath);
+                    PortablePackageBuilder.BuildShareableZip(sfd.FileName, exePath, latestCfg);
+
+                    AppendLog("Đã tạo gói .zip chia sẻ cho đồng nghiệp (kèm sẵn quy tắc Mã SP, không chứa lịch sử/đường dẫn cá nhân): " + sfd.FileName);
+                    DialogResult openFolder = MessageBox.Show(
+                        this,
+                        "Đã đóng gói thành công file:\r\n" + sfd.FileName + "\r\n\r\n" +
+                        "• Gói đã bao gồm sẵn chương trình chạy ngay, hướng dẫn sử dụng và toàn bộ Quy tắc Mã SP & Mã đặc biệt.\r\n" +
+                        "• Không chứa lịch sử đơn hàng hay đường dẫn file cá nhân của máy bạn.\r\n\r\n" +
+                        "Bạn có muốn mở thư mục chứa file .zip này để gửi ngay qua Zalo / Email không?",
+                        "Đóng gói chia sẻ thành công",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Information);
+
+                    if (openFolder == DialogResult.Yes)
+                    {
+                        Process.Start("explorer.exe", "/select,\"" + sfd.FileName + "\"");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Không tạo được gói .zip chia sẻ:\r\n" + ex.Message, "Lỗi đóng gói", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
