@@ -197,18 +197,15 @@ namespace VonmaxErp.Modules.Copi06
             _cmbSpeed.SelectedIndexChanged += saveCfgHandler;
             _chkAutoConfirm.CheckedChanged += saveCfgHandler;
 
-            var btnRules = CreateButton("Quy tắc KH & Mã ĐB", Point.Empty, new Size(132, 25), Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14));
-            btnRules.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            var btnRules = CreateButton("Quy tắc KH & Mã ĐB", Point.Empty, new Size(140, 25), Color.FromArgb(254, 243, 199), Color.FromArgb(146, 64, 14), new Font("Segoe UI", 8.75f, FontStyle.Bold));
             btnRules.Margin = new Padding(3, 0, 0, 0);
             btnRules.Click += delegate { OpenItemRulesManager(); };
 
-            var btnAddSpecial = CreateButton("+ Mã đặc biệt", Point.Empty, new Size(88, 25), Color.FromArgb(220, 252, 231), Color.FromArgb(22, 101, 52));
-            btnAddSpecial.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            var btnAddSpecial = CreateButton("+ Mã đặc biệt", Point.Empty, new Size(106, 25), Color.FromArgb(220, 252, 231), Color.FromArgb(22, 101, 52), new Font("Segoe UI", 8.75f, FontStyle.Bold));
             btnAddSpecial.Margin = new Padding(3, 0, 0, 0);
             btnAddSpecial.Click += delegate { OpenQuickSpecialItemForSelectedOrBlank(); };
 
-            var btnProbeErp = CreateButton("Kiểm tra COPI06", Point.Empty, new Size(104, 25), Color.FromArgb(238, 242, 255), Color.FromArgb(67, 56, 202));
-            btnProbeErp.Font = new Font("Segoe UI", 8.5f, FontStyle.Regular);
+            var btnProbeErp = CreateButton("Kiểm tra COPI06", Point.Empty, new Size(114, 25), Color.FromArgb(238, 242, 255), Color.FromArgb(67, 56, 202), new Font("Segoe UI", 8.75f, FontStyle.Regular));
             btnProbeErp.Margin = new Padding(3, 0, 0, 0);
             btnProbeErp.Click += delegate { RunProbeCopi06(); };
 
@@ -1089,13 +1086,18 @@ namespace VonmaxErp.Modules.Copi06
             };
         }
 
-        private static Button CreateButton(string text, Point location, Size size, Color backColor, Color foreColor)
+        private static Button CreateButton(string text, Point location, Size size, Color backColor, Color foreColor, Font customFont = null)
         {
+            Font f = customFont ?? new Font("Segoe UI", 9f, FontStyle.Regular);
+            int minFitWidth = TextRenderer.MeasureText(text ?? "", f).Width + 20;
+            Size safeSize = new Size(Math.Max(size.Width, minFitWidth), size.Height);
+
             var btn = new Button
             {
                 Text = text,
                 Location = location,
-                Size = size,
+                Size = safeSize,
+                Font = f,
                 BackColor = backColor,
                 ForeColor = foreColor,
                 FlatStyle = FlatStyle.Flat,

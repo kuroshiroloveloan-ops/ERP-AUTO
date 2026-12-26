@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
+using System.Windows.Forms;
 using VonmaxErp.Core;
 using VonmaxErp.Modules.Copi06;
 using VonmaxErp.Modules.Copi08;
@@ -38,6 +40,7 @@ namespace VonmaxErp.Tests
                     Assert.True(view != null, "Copi06ModuleView instantiated");
                     Assert.Equal(2, view.BottomActionButtonsCount, "Bottom bar keeps only Start + Stop buttons (Excel write-back is 100% automatic)");
                     Assert.True(view.IsConfigToolbarFullyVisible(), "All toolbar controls including ĐV=PCS, ĐV giá=KG and Kiểm tra COPI06 fit without clipping");
+                    AssertAllButtonsFitGdiText(form, "MainForm");
                     view.LoadExcelFile(sampleXlsx);
                     Assert.Equal(9, view.LoadedLineCount, "9 lines loaded into DataGridView from sample 23.Dec.xlsx");
 
@@ -46,8 +49,16 @@ namespace VonmaxErp.Tests
                     {
                         IntPtr dh = dlg.Handle;
                         Assert.True(dh != IntPtr.Zero, "ItemRulesDialog handle created");
+                        AssertAllButtonsFitGdiText(dlg, "ItemRulesDialog");
                         dlg.SetSandboxInputs("PIONEER TPV", "TYF7482-A/VI");
                         Assert.Equal("4-TYF7482-A", dlg.CurrentSandboxErpCode, "Live sandbox preview transforms Pioneer TPV");
+                    }
+
+                    using (var quickDlg = new QuickSpecialItemDialog(cfg, "TYF7482-A/VI", "PIONEER TPV", "4-TYF7482-A"))
+                    {
+                        IntPtr qh = quickDlg.Handle;
+                        Assert.True(qh != IntPtr.Zero, "QuickSpecialItemDialog handle created");
+                        AssertAllButtonsFitGdiText(quickDlg, "QuickSpecialItemDialog");
                     }
 
                     ItemCodeRuleEngine.UpsertSpecialItem(cfg, "FOSTER FSM", "608642", "608642-SPEC", "Test special code");
@@ -62,6 +73,30 @@ namespace VonmaxErp.Tests
             finally
             {
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
+        private static void AssertAllButtonsFitGdiText(Control root, string contextName)
+        {
+            if (root == null) return;
+            foreach (Control child in root.Controls)
+            {
+                var btn = child as Button;
+                if (btn != null && !string.IsNullOrEmpty(btn.Text))
+                {
+                    Size measured = TextRenderer.MeasureText(btn.Text, btn.Font);
+                    int requiredWidth = measured.Width + 18; // Generous GDI internal button border + breathing margin
+                    if (btn.Width < requiredWidth)
+                    {
+                        throw new InvalidOperationException(string.Format(
+                            "Button [{0}] in {1} is too narrow for GDI text: Width={2}, Required>={3} (measured text={4})",
+                            btn.Text, contextName, btn.Width, requiredWidth, measured.Width));
+                    }
+                }
+                if (child.HasChildren)
+                {
+                    AssertAllButtonsFitGdiText(child, contextName);
+                }
             }
         }
     }

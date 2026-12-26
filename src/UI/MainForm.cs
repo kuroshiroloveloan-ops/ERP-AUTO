@@ -49,8 +49,8 @@ namespace VonmaxErp.UI
             _modules = modules;
 
             Text = "Vonmax ERP Automator — Tự động nhập liệu Digiwin Workflow ERP iGP";
-            Size = new Size(1120, 690);
-            MinimumSize = new Size(980, 580);
+            Size = new Size(1150, 690);
+            MinimumSize = new Size(1020, 580);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9f);
             BackColor = Color.FromArgb(241, 245, 249);
