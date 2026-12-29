@@ -217,5 +217,24 @@ namespace DigiFlowErp.Tests
                     delegate(int rowIdx) { return "KG"; });
             }, "Must stop safely before saving if unit read-back still mismatches");
         }
+
+        [Fact]
+        public void Copi06GridEditorColumnMatch_AcceptsDevExpressParkedEditorOffsetByInvisibleCoordinate()
+        {
+            // Real failure 29.Dec (row 5, PIONEER TPV): Mã SP in-place editor was parked by DevExpress at
+            // cellLeft + cxInvisibleCoordinate (-30000) -> raw dx = 108 - 30000 = -29892, while it already held "4-TYC6035-A".
+            Assert.True(Copi06Win32Adapter.IsParkedInplaceEditorDx(-29892), "dx=-29892 is a DevExpress parked (not yet positioned) editor");
+            Assert.False(Copi06Win32Adapter.IsParkedInplaceEditorDx(108), "dx=108 is a normal visible editor");
+            Assert.False(Copi06Win32Adapter.IsParkedInplaceEditorDx(-40), "Small negative dx (horizontally scrolled) is NOT parked");
+
+            Assert.Equal(108, Copi06Win32Adapter.NormalizeGridEditorDx(-29892), "Parked dx normalizes back to real column offset 108");
+            Assert.Equal(248, Copi06Win32Adapter.NormalizeGridEditorDx(248), "Visible dx stays unchanged");
+
+            Assert.True(Copi06Win32Adapter.IsEditorDxInColumn(-29892, 60, 205), "Parked Mã SP editor is recognised as column [Mã SP]");
+            Assert.True(Copi06Win32Adapter.IsEditorDxInColumn(108, 60, 205), "Visible Mã SP editor is column [Mã SP]");
+            Assert.False(Copi06Win32Adapter.IsEditorDxInColumn(-29752, 60, 205), "Parked SL đơn đặt editor (248-30000) must NOT match [Mã SP]");
+            Assert.False(Copi06Win32Adapter.IsEditorDxInColumn(248, 60, 205), "Visible SL đơn đặt editor must NOT match [Mã SP]");
+            Assert.True(Copi06Win32Adapter.IsEditorDxInColumn(-29752, 206, 345), "Parked SL đơn đặt editor matches [SL đơn đặt]");
+        }
     }
 }

@@ -301,6 +301,43 @@ namespace DigiFlowErp.Modules.Copi06
             return !string.Equals(cur, (prevNo ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
+        // DevExpress VCL (cxControls.cxInvisibleCoordinate) parks an in-place editor at cellLeft - 30000
+        // while it is created/focused but not yet positioned on screen (e.g. right after a new grid row is appended).
+        private const int DevExpressInvisibleCoordinate = -30000;
+        private const int ParkedCoordinateThreshold = -20000;
+        private const int ParkedEditorAcceptAfterMs = 700;
+
+        public static bool IsParkedInplaceEditorDx(int rawDx)
+        {
+            return rawDx <= ParkedCoordinateThreshold;
+        }
+
+        public static int NormalizeGridEditorDx(int rawDx)
+        {
+            return IsParkedInplaceEditorDx(rawDx) ? rawDx - DevExpressInvisibleCoordinate : rawDx;
+        }
+
+        public static bool IsEditorDxInColumn(int rawDx, int minDx, int maxDx)
+        {
+            int dx = NormalizeGridEditorDx(rawDx);
+            return dx >= minDx && dx <= maxDx;
+        }
+
+        private static NativeWin32.RECT NormalizeEditorScreenRect(NativeWin32.RECT r)
+        {
+            if (r.Left <= ParkedCoordinateThreshold)
+            {
+                r.Left -= DevExpressInvisibleCoordinate;
+                r.Right -= DevExpressInvisibleCoordinate;
+            }
+            if (r.Top <= ParkedCoordinateThreshold)
+            {
+                r.Top -= DevExpressInvisibleCoordinate;
+                r.Bottom -= DevExpressInvisibleCoordinate;
+            }
+            return r;
+        }
+
         public static void SleepWithCancelCheck(int totalMs, Action checkCancel)
         {
             if (checkCancel != null) checkCancel();
@@ -516,7 +553,8 @@ namespace DigiFlowErp.Modules.Copi06
                 if (NativeWin32.GetWindowRect(focus, out curEdRect))
                 {
                     int curDx = curEdRect.Left - gridRect.Left;
-                    if (curDx < 60 || curDx > 205)
+                    curEdRect = NormalizeEditorScreenRect(curEdRect);
+                    if (!IsEditorDxInColumn(curDx, 60, 205))
                     {
                         int curMidY = curEdRect.Top + (curEdRect.Bottom - curEdRect.Top) / 2;
                         focus = ActivateGridCellEditor(gridRect.Left + 135, curMidY, gridRect.Left, 60, 205, 2000, "Mã SP", false);
@@ -528,7 +566,7 @@ namespace DigiFlowErp.Modules.Copi06
             {
                 ErpWin32Driver.SendUnicodeString(line.ErpItemCode);
                 SleepCancelable(StepDelayMs);
-                focus = WaitForGridEditorInColumn(gridRect.Left, 60, 205, 1500, "Mã SP");
+                focus = WaitForGridEditorInColumn(gridRect.Left, 60, 205, 3000, "Mã SP");
                 if (!string.Equals(ErpWin32Driver.SafeGetText(focus).Trim(), line.ErpItemCode, StringComparison.OrdinalIgnoreCase))
                 {
                     ErpWin32Driver.EnterEditTextVerified(focus, line.ErpItemCode, false, StepDelayMs);
@@ -536,7 +574,7 @@ namespace DigiFlowErp.Modules.Copi06
             }
             else
             {
-                focus = WaitForGridEditorInColumn(gridRect.Left, 60, 205, 1500, "Mã SP");
+                focus = WaitForGridEditorInColumn(gridRect.Left, 60, 205, 3000, "Mã SP");
                 ErpWin32Driver.EnterEditTextVerified(focus, line.ErpItemCode, false, StepDelayMs);
             }
 
@@ -558,6 +596,7 @@ namespace DigiFlowErp.Modules.Copi06
             IntPtr dateEditor = WaitForGridEditorInColumn(gridRect.Left, 346, 505, 2500, "Ngày dự định giao hàng");
             NativeWin32.RECT dateRect;
             NativeWin32.GetWindowRect(dateEditor, out dateRect);
+            dateRect = NormalizeEditorScreenRect(dateRect);
             int rowCenterY = dateRect.Top + (dateRect.Bottom - dateRect.Top) / 2;
 
             ErpWin32Driver.EnterMaskedDateVerified(dateEditor, line.DeliveryDateErp, StepDelayMs);
@@ -658,6 +697,7 @@ namespace DigiFlowErp.Modules.Copi06
 
             NativeWin32.RECT edRect;
             NativeWin32.GetWindowRect(editor, out edRect);
+            edRect = NormalizeEditorScreenRect(edRect);
             int exactClickX = edRect.Left + Math.Min(18, Math.Max(6, (edRect.Right - edRect.Left) / 3));
             int exactCenterY = edRect.Top + (edRect.Bottom - edRect.Top) / 2;
 
@@ -922,8 +962,7 @@ namespace DigiFlowErp.Modules.Copi06
             if (ErpWin32Driver.GetClass(focus) != "TcxCustomInnerTextEdit") return IntPtr.Zero;
             NativeWin32.RECT r;
             if (!NativeWin32.GetWindowRect(focus, out r)) return IntPtr.Zero;
-            int dx = r.Left - gridLeftScreenX;
-            return (dx >= minDx && dx <= maxDx) ? focus : IntPtr.Zero;
+            return IsEditorDxInColumn(r.Left - gridLeftScreenX, minDx, maxDx) ? focus : IntPtr.Zero;
         }
 
         private bool TryDismissSingleOkPopupOnce()
@@ -1062,6 +1101,8 @@ namespace DigiFlowErp.Modules.Copi06
         private IntPtr WaitForGridEditorInColumn(int gridLeftScreenX, int minDx, int maxDx, int timeoutMs, string columnLabel)
         {
             IntPtr matched = IntPtr.Zero;
+            IntPtr parkedEditor = IntPtr.Zero;
+            Stopwatch parkedSince = null;
             bool ok = WaitUntil(timeoutMs, delegate
             {
                 CheckCancelOrThrow();
@@ -1072,13 +1113,27 @@ namespace DigiFlowErp.Modules.Copi06
                 if (cls != "TcxCustomInnerTextEdit") return false;
                 NativeWin32.RECT r;
                 if (!NativeWin32.GetWindowRect(focus, out r)) return false;
-                int dx = r.Left - gridLeftScreenX;
-                if (dx >= minDx && dx <= maxDx)
+                int rawDx = r.Left - gridLeftScreenX;
+                if (!IsEditorDxInColumn(rawDx, minDx, maxDx))
                 {
-                    matched = focus;
-                    return true;
+                    parkedEditor = IntPtr.Zero;
+                    parkedSince = null;
+                    return false;
                 }
-                return false;
+
+                if (IsParkedInplaceEditorDx(rawDx))
+                {
+                    // Correct column, but DevExpress has not positioned it on screen yet: give it a moment, then accept it
+                    if (parkedEditor != focus || parkedSince == null)
+                    {
+                        parkedEditor = focus;
+                        parkedSince = Stopwatch.StartNew();
+                    }
+                    if (parkedSince.ElapsedMilliseconds < ParkedEditorAcceptAfterMs) return false;
+                }
+
+                matched = focus;
+                return true;
             });
 
             if (!ok || matched == IntPtr.Zero)
@@ -1086,9 +1141,16 @@ namespace DigiFlowErp.Modules.Copi06
                 IntPtr actualFocus = ErpWin32Driver.GetFocusedControl(_formHwnd);
                 NativeWin32.RECT ar;
                 NativeWin32.GetWindowRect(actualFocus, out ar);
+                int rawDx = ar.Left - gridLeftScreenX;
+                if (actualFocus != IntPtr.Zero
+                    && ErpWin32Driver.GetClass(actualFocus) == "TcxCustomInnerTextEdit"
+                    && IsEditorDxInColumn(rawDx, minDx, maxDx))
+                {
+                    return actualFocus;
+                }
                 throw new InvalidOperationException(string.Format(
-                    "Con trỏ trên lưới COPI06 không nằm đúng cột [{0}] (focus={1}, dx={2}). Đã dừng ngay để tránh nhập lệch cột!",
-                    columnLabel, ErpWin32Driver.GetClass(actualFocus), ar.Left - gridLeftScreenX));
+                    "Con trỏ trên lưới COPI06 không nằm đúng cột [{0}] (focus={1}, dx={2}, dx quy đổi={3}). Đã dừng ngay để tránh nhập lệch cột!",
+                    columnLabel, ErpWin32Driver.GetClass(actualFocus), rawDx, NormalizeGridEditorDx(rawDx)));
             }
             return matched;
         }
