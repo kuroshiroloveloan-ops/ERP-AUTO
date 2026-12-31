@@ -288,5 +288,28 @@ namespace DigiFlowErp.Tests
             int y11 = Copi06Win32Adapter.ComputeTargetRowCenterScreenY(11, 545, 415, 581);
             Assert.Equal(545, y11, "Row 12..118 stays clamped at bottom visible row 545 after vertical scroll");
         }
+
+        [Fact]
+        public void Copi06FooterTotalsReader_RetriesTransientEmptyOrZeroCrossProcessReadUnderHeavyGdiLoad()
+        {
+            // Real failure 31.Dec 14:30:12 during 30fps ffmpeg gdigrab screen recording:
+            // Line 12/12 posted Tổng SL = 38,380, then 1 tick later SendMessageTimeout(80ms) timed out while ERP
+            // repainted row 0013 and cross-process GetWindowText returned "" -> parsed as 0!
+            int attempts = 0;
+            Copi06FooterTotals totals = Copi06Win32Adapter.ReadSettledFooterTotals(
+                delegate
+                {
+                    attempts++;
+                    return attempts < 3 ? "" : "38,380";
+                },
+                delegate { return "3,601.705"; },
+                delegate { return "13,234.2526"; },
+                1500);
+
+            Assert.Equal(38380m, totals.TotalQuantity, "Recovered real Tổng SL 38,380 after transient empty WM_GETTEXT ticks");
+            Assert.Equal(3601.705m, totals.TotalPackageWeightKg, "Parsed Tổng SL đóng gói");
+            Assert.Equal(13234.2526m, totals.TotalAmount, "Parsed Số tiền ĐĐH");
+            Assert.True(attempts >= 3, "Polled until non-empty positive total returned");
+        }
     }
 }

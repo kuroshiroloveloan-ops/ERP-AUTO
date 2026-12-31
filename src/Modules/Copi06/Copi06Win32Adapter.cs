@@ -1267,18 +1267,46 @@ namespace DigiFlowErp.Modules.Copi06
             return false;
         }
 
-        public Copi06FooterTotals ReadFooterTotals()
+        public static Copi06FooterTotals ReadSettledFooterTotals(
+            Func<string> readTongSl,
+            Func<string> readTongSlDongGoi,
+            Func<string> readSoTien,
+            int maxWaitMs)
         {
+            decimal totalQty = 0m;
+            Stopwatch sw = Stopwatch.StartNew();
+            while (true)
+            {
+                string rawQty = readTongSl != null ? (readTongSl() ?? "").Trim() : "";
+                totalQty = ErpWin32Driver.ParseErpDecimal(rawQty);
+                if (!string.IsNullOrEmpty(rawQty) && totalQty > 0m)
+                {
+                    break;
+                }
+                if (sw.ElapsedMilliseconds >= maxWaitMs)
+                {
+                    break;
+                }
+                Thread.Sleep(55);
+            }
+
+            string rawPkg = readTongSlDongGoi != null ? (readTongSlDongGoi() ?? "").Trim() : "";
+            string rawAmt = readSoTien != null ? (readSoTien() ?? "").Trim() : "";
             return new Copi06FooterTotals
             {
-                TotalQuantity = ErpWin32Driver.ParseErpDecimal(ErpWin32Driver.SafeGetText(_map.TongSlEdit)),
-                TotalPackageWeightKg = _map.TongSlDongGoiEdit != IntPtr.Zero
-                    ? ErpWin32Driver.ParseErpDecimal(ErpWin32Driver.SafeGetText(_map.TongSlDongGoiEdit))
-                    : 0m,
-                TotalAmount = _map.SoTienDdhEdit != IntPtr.Zero
-                    ? ErpWin32Driver.ParseErpDecimal(ErpWin32Driver.SafeGetText(_map.SoTienDdhEdit))
-                    : 0m
+                TotalQuantity = totalQty,
+                TotalPackageWeightKg = ErpWin32Driver.ParseErpDecimal(rawPkg),
+                TotalAmount = ErpWin32Driver.ParseErpDecimal(rawAmt)
             };
+        }
+
+        public Copi06FooterTotals ReadFooterTotals()
+        {
+            return ReadSettledFooterTotals(
+                delegate { return ErpWin32Driver.SafeGetText(_map.TongSlEdit); },
+                delegate { return _map.TongSlDongGoiEdit != IntPtr.Zero ? ErpWin32Driver.SafeGetText(_map.TongSlDongGoiEdit) : ""; },
+                delegate { return _map.SoTienDdhEdit != IntPtr.Zero ? ErpWin32Driver.SafeGetText(_map.SoTienDdhEdit) : ""; },
+                2000);
         }
 
         public string ClickSaveOrder()

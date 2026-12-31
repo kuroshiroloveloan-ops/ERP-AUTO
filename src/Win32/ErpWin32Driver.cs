@@ -48,9 +48,17 @@ namespace DigiFlowErp.Win32
         {
             if (hWnd == IntPtr.Zero) return "";
             var sb = new StringBuilder(512);
-            IntPtr res;
-            IntPtr ok = NativeWin32.SendMessageTimeout(hWnd, NativeWin32.WM_GETTEXT, new IntPtr(512), sb, NativeWin32.SMTO_ABORTIFHUNG, 80, out res);
-            if (ok != IntPtr.Zero && sb.Length > 0) return sb.ToString();
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                sb.Clear();
+                IntPtr res;
+                IntPtr ok = NativeWin32.SendMessageTimeout(hWnd, NativeWin32.WM_GETTEXT, new IntPtr(512), sb, NativeWin32.SMTO_ABORTIFHUNG, 650, out res);
+                if (ok != IntPtr.Zero)
+                {
+                    return sb.ToString();
+                }
+                Thread.Sleep(35);
+            }
             sb.Clear();
             NativeWin32.GetWindowText(hWnd, sb, 512);
             return sb.ToString();
@@ -217,14 +225,14 @@ namespace DigiFlowErp.Win32
         public static void SelectAllEditControl(IntPtr editHwnd)
         {
             IntPtr res;
-            NativeWin32.SendMessageTimeout(editHwnd, NativeWin32.EM_SETSEL, IntPtr.Zero, new IntPtr(-1), NativeWin32.SMTO_ABORTIFHUNG, 80, out res);
+            NativeWin32.SendMessageTimeout(editHwnd, NativeWin32.EM_SETSEL, IntPtr.Zero, new IntPtr(-1), NativeWin32.SMTO_ABORTIFHUNG, 800, out res);
         }
 
         public static void ReplaceEditControlTextDirect(IntPtr editHwnd, string text)
         {
             SelectAllEditControl(editHwnd);
             IntPtr res;
-            NativeWin32.SendMessageTimeout(editHwnd, NativeWin32.EM_REPLACESEL, new IntPtr(1), text ?? "", NativeWin32.SMTO_ABORTIFHUNG, 120, out res);
+            NativeWin32.SendMessageTimeout(editHwnd, NativeWin32.EM_REPLACESEL, new IntPtr(1), text ?? "", NativeWin32.SMTO_ABORTIFHUNG, 1000, out res);
         }
 
         public static void EnterEditTextVerified(IntPtr editHwnd, string expectedValue, bool numericCompare, int stepDelayMs)
