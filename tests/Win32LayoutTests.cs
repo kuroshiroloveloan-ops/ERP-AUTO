@@ -236,5 +236,57 @@ namespace DigiFlowErp.Tests
             Assert.False(Copi06Win32Adapter.IsEditorDxInColumn(248, 60, 205), "Visible SL đơn đặt editor must NOT match [Mã SP]");
             Assert.True(Copi06Win32Adapter.IsEditorDxInColumn(-29752, 206, 345), "Parked SL đơn đặt editor matches [SL đơn đặt]");
         }
+
+        [Fact]
+        public void Copi06GridEditorResolution_RecoversUnfocusedVisibleEditorAndTracksScrolledRowY()
+        {
+            // Real failure 31.Dec (Row 12/12 of ESTEC EVS PO 30009-88 at Speed=Nhanh):
+            // Grid rect = (37, 415, 1329, 581). VK_DOWN scrolled grid and appended Row 0012 at y=538..553.
+            // Starter char '4' opened TcxCustomInnerTextEdit (hwnd=1446474) at screen x=145 (RelX=dx=108 relative to DetailGridSite, column Mã SP),
+            // while Win32 GetGUIThreadInfo.hwndFocus bounced back to TcxGridSite (hwnd=69982, dx=0).
+            var gridSiteChildren = new List<ControlSnapshot>
+            {
+                new ControlSnapshot(1380936, 69982, "TcxButtonEdit", "", 107, 122, 137, 17),
+                new ControlSnapshot(1446474, 1380936, "TcxCustomInnerTextEdit", "4", 108, 123, 119, 15)
+            };
+
+            bool needsFocusClick;
+            IntPtr resolved = Copi06Win32Adapter.ResolveGridEditorCandidate(
+                new IntPtr(69982), "TcxGridSite", 0,
+                gridSiteChildren, 60, 205,
+                out needsFocusClick);
+            Assert.Equal(new IntPtr(1446474), resolved, "Finds visible TcxCustomInnerTextEdit inside [Mã SP] even when hwndFocus is TcxGridSite");
+            Assert.True(needsFocusClick, "Flags unfocused visible TcxCustomInnerTextEdit for focus click before typing/Enter");
+
+            // Must NOT match when looking for [SL đơn đặt] (206..345) while visible editor is still in [Mã SP] (dx=108)
+            bool needsFocusWrongCol;
+            IntPtr wrongCol = Copi06Win32Adapter.ResolveGridEditorCandidate(
+                new IntPtr(69982), "TcxGridSite", 0,
+                gridSiteChildren, 206, 345,
+                out needsFocusWrongCol);
+            Assert.Equal(IntPtr.Zero, wrongCol, "Never mistakes Mã SP editor (dx=108) for SL đơn đặt [206..345]");
+
+            // Already focused & on-screen in target column -> zero extra click needed
+            bool needsFocusAlreadyFocused;
+            IntPtr direct = Copi06Win32Adapter.ResolveGridEditorCandidate(
+                new IntPtr(1446474), "TcxCustomInnerTextEdit", 108,
+                gridSiteChildren, 60, 205,
+                out needsFocusAlreadyFocused);
+            Assert.Equal(new IntPtr(1446474), direct, "Returns focused on-screen editor directly");
+            Assert.False(needsFocusAlreadyFocused, "No focus click needed when editor already has focus on screen");
+
+            // Starter character helper only sends 1 char so TcxGridSite never swallows suffix "-797270"
+            Assert.Equal("4", Copi06Win32Adapter.BuildStarterCharForGridCell("4-797270"), "Single starter character extracted");
+
+            // Scrolled row Y tracking across 118-line Foster FVB order on grid rect Top=415, Bottom=581:
+            int y0 = Copi06Win32Adapter.ComputeTargetRowCenterScreenY(0, 0, 415, 581);
+            Assert.Equal(445, y0, "Row 1 center Y = 445");
+            int y4 = Copi06Win32Adapter.ComputeTargetRowCenterScreenY(4, 505, 415, 581);
+            Assert.Equal(525, y4, "Row 5 center Y = 525 (matches Dec 29 518..533)");
+            int y5 = Copi06Win32Adapter.ComputeTargetRowCenterScreenY(5, 525, 415, 581);
+            Assert.Equal(545, y5, "Row 6 center Y = 545 (matches Dec 31 bottom visible row 538..553)");
+            int y11 = Copi06Win32Adapter.ComputeTargetRowCenterScreenY(11, 545, 415, 581);
+            Assert.Equal(545, y11, "Row 12..118 stays clamped at bottom visible row 545 after vertical scroll");
+        }
     }
 }

@@ -180,6 +180,7 @@ namespace DigiFlowErp.Modules.Copi06
         private IntPtr _formHwnd;
         private uint _erpPid;
         private Copi06FormMap _map;
+        private int _lastRowCenterScreenY;
 
         public Copi06Win32Adapter(AppConfig config, Func<bool> userCancelRequested)
         {
@@ -338,6 +339,60 @@ namespace DigiFlowErp.Modules.Copi06
             return r;
         }
 
+        public static string BuildStarterCharForGridCell(string erpItemCode)
+        {
+            string trimmed = (erpItemCode ?? "").Trim();
+            return trimmed.Length > 0 ? trimmed.Substring(0, 1) : "";
+        }
+
+        public static int ComputeTargetRowCenterScreenY(int lineIndex, int lastRowCenterScreenY, int gridTopScreenY, int gridBottomScreenY)
+        {
+            if (lineIndex <= 0 || lastRowCenterScreenY <= gridTopScreenY + 16)
+            {
+                return gridTopScreenY + 30;
+            }
+            int maxVisibleRowCenterY = gridBottomScreenY - 34;
+            int nextY = lastRowCenterScreenY + 20;
+            return nextY <= maxVisibleRowCenterY ? nextY : Math.Min(lastRowCenterScreenY, maxVisibleRowCenterY);
+        }
+
+        public static IntPtr ResolveGridEditorCandidate(
+            IntPtr focusedHwnd,
+            string focusedClass,
+            int focusedRawDx,
+            IList<ControlSnapshot> gridSiteChildren,
+            int minDx,
+            int maxDx,
+            out bool needsFocusClick)
+        {
+            if (focusedHwnd != IntPtr.Zero &&
+                string.Equals(focusedClass, "TcxCustomInnerTextEdit", StringComparison.Ordinal) &&
+                IsEditorDxInColumn(focusedRawDx, minDx, maxDx))
+            {
+                needsFocusClick = IsParkedInplaceEditorDx(focusedRawDx);
+                return focusedHwnd;
+            }
+
+            if (gridSiteChildren != null)
+            {
+                for (int i = 0; i < gridSiteChildren.Count; i++)
+                {
+                    ControlSnapshot c = gridSiteChildren[i];
+                    if (c != null &&
+                        c.Hwnd != IntPtr.Zero &&
+                        string.Equals(c.ClassName, "TcxCustomInnerTextEdit", StringComparison.Ordinal) &&
+                        IsEditorDxInColumn(c.RelX, minDx, maxDx))
+                    {
+                        needsFocusClick = true;
+                        return c.Hwnd;
+                    }
+                }
+            }
+
+            needsFocusClick = false;
+            return IntPtr.Zero;
+        }
+
         public static void SleepWithCancelCheck(int totalMs, Action checkCancel)
         {
             if (checkCancel != null) checkCancel();
@@ -359,6 +414,7 @@ namespace DigiFlowErp.Modules.Copi06
 
         public void ClickAddNewOrder()
         {
+            _lastRowCenterScreenY = 0;
             ErpWin32Driver.BringToFrontAndMaximize(_formHwnd);
             CheckCancelOrThrow();
 
@@ -449,6 +505,7 @@ namespace DigiFlowErp.Modules.Copi06
         public bool ActivateFirstGridRowAndDismissDuplicatePoWarning()
         {
             CheckCancelOrThrow();
+            _lastRowCenterScreenY = 0;
             // Click Row 1 Mã SP cell inside DetailGridSite (dx=115, dy=28)
             ErpWin32Driver.ClickControlRelative(_map.DetailGridSite, 115, 28);
 
@@ -544,62 +601,49 @@ namespace DigiFlowErp.Modules.Copi06
             string desiredUnit = string.IsNullOrEmpty((targetUnit ?? "").Trim()) ? "PCS" : targetUnit.Trim();
             string desiredPricingUnit = string.IsNullOrEmpty((targetPricingUnit ?? "").Trim()) ? "KG" : targetPricingUnit.Trim();
 
-            // Step A: Mã SP (column dx ~ 108, range [60..205])
-            IntPtr focus = ErpWin32Driver.GetFocusedControl(_formHwnd);
-            string focusCls = ErpWin32Driver.GetClass(focus);
-            if (focusCls == "TcxCustomInnerTextEdit")
-            {
-                NativeWin32.RECT curEdRect;
-                if (NativeWin32.GetWindowRect(focus, out curEdRect))
-                {
-                    int curDx = curEdRect.Left - gridRect.Left;
-                    curEdRect = NormalizeEditorScreenRect(curEdRect);
-                    if (!IsEditorDxInColumn(curDx, 60, 205))
-                    {
-                        int curMidY = curEdRect.Top + (curEdRect.Bottom - curEdRect.Top) / 2;
-                        focus = ActivateGridCellEditor(gridRect.Left + 135, curMidY, gridRect.Left, 60, 205, 2000, "Mã SP", false);
-                    }
-                }
-                ErpWin32Driver.EnterEditTextVerified(focus, line.ErpItemCode, false, StepDelayMs);
-            }
-            else if (focusCls == "TcxGridSite")
-            {
-                ErpWin32Driver.SendUnicodeString(line.ErpItemCode);
-                SleepCancelable(StepDelayMs);
-                focus = WaitForGridEditorInColumn(gridRect.Left, 60, 205, 3000, "Mã SP");
-                if (!string.Equals(ErpWin32Driver.SafeGetText(focus).Trim(), line.ErpItemCode, StringComparison.OrdinalIgnoreCase))
-                {
-                    ErpWin32Driver.EnterEditTextVerified(focus, line.ErpItemCode, false, StepDelayMs);
-                }
-            }
-            else
-            {
-                focus = WaitForGridEditorInColumn(gridRect.Left, 60, 205, 3000, "Mã SP");
-                ErpWin32Driver.EnterEditTextVerified(focus, line.ErpItemCode, false, StepDelayMs);
-            }
-
+            // Step A: Mã SP (column dx ~ 108, range [60..205], click dx=135)
+            IntPtr maSpEditor = AcquireMaSpEditorForRow(lineIndex, gridRect, line.ErpItemCode);
+            maSpEditor = EnsureEditorFocusedBeforeTyping(maSpEditor, gridRect.Left, 60, 205);
+            ErpWin32Driver.EnterEditTextVerified(maSpEditor, line.ErpItemCode, false, StepDelayMs);
+            maSpEditor = EnsureEditorFocusedBeforeTyping(maSpEditor, gridRect.Left, 60, 205);
             ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
             SleepCancelable(StepDelayMs + 80);
             EnsureNoUnexpectedPopup("khi tra cứu Mã SP " + line.ErpItemCode + " (dòng Excel #" + line.ExcelRow + ")");
 
-            // Step B: SL đơn đặt (column dx ~ 248, range [206..345])
+            // Step B: SL đơn đặt (column dx ~ 248, range [206..345], click dx=265)
             CheckCancelOrThrow();
-            IntPtr qtyEditor = WaitForGridEditorInColumn(gridRect.Left, 206, 345, 2500, "SL đơn đặt");
+            IntPtr qtyEditor = AcquireNextColumnEditorAfterEnter(
+                gridRect,
+                60, 205,
+                206, 345,
+                265,
+                "SL đơn đặt",
+                "khi tra cứu Mã SP " + line.ErpItemCode + " (dòng Excel #" + line.ExcelRow + ")");
             string qtyStr = FormatCleanQty(line.QuantityPcs);
+            qtyEditor = EnsureEditorFocusedBeforeTyping(qtyEditor, gridRect.Left, 206, 345);
             ErpWin32Driver.EnterEditTextVerified(qtyEditor, qtyStr, true, StepDelayMs);
+            qtyEditor = EnsureEditorFocusedBeforeTyping(qtyEditor, gridRect.Left, 206, 345);
             ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
             SleepCancelable(StepDelayMs);
             EnsureNoUnexpectedPopup("khi nhập SL đơn đặt cho Mã SP " + line.ErpItemCode);
 
-            // Step C: Ngày dự định giao hàng (column dx ~ 388, range [346..505])
+            // Step C: Ngày dự định giao hàng (column dx ~ 388, range [346..505], click dx=410)
             CheckCancelOrThrow();
-            IntPtr dateEditor = WaitForGridEditorInColumn(gridRect.Left, 346, 505, 2500, "Ngày dự định giao hàng");
-            NativeWin32.RECT dateRect;
-            NativeWin32.GetWindowRect(dateEditor, out dateRect);
-            dateRect = NormalizeEditorScreenRect(dateRect);
-            int rowCenterY = dateRect.Top + (dateRect.Bottom - dateRect.Top) / 2;
+            IntPtr dateEditor = AcquireNextColumnEditorAfterEnter(
+                gridRect,
+                206, 345,
+                346, 505,
+                410,
+                "Ngày dự định giao hàng",
+                "khi nhập SL đơn đặt cho Mã SP " + line.ErpItemCode);
+            UpdateTrackedRowCenterY(dateEditor, gridRect);
+            int rowCenterY = _lastRowCenterScreenY > 0
+                ? _lastRowCenterScreenY
+                : ComputeTargetRowCenterScreenY(lineIndex, 0, gridRect.Top, gridRect.Bottom);
 
+            dateEditor = EnsureEditorFocusedBeforeTyping(dateEditor, gridRect.Left, 346, 505);
             ErpWin32Driver.EnterMaskedDateVerified(dateEditor, line.DeliveryDateErp, StepDelayMs);
+            dateEditor = EnsureEditorFocusedBeforeTyping(dateEditor, gridRect.Left, 346, 505);
             ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
             SleepCancelable(StepDelayMs);
             EnsureNoUnexpectedPopup("khi nhập Ngày giao " + line.DeliveryDateErp + " cho Mã SP " + line.ErpItemCode);
@@ -670,7 +714,15 @@ namespace DigiFlowErp.Modules.Copi06
                         "Dòng Mã SP [{0}] chưa được ERP cộng vào Tổng SL (Tổng SL hiện tại: {1:N0}, kỳ vọng sau dòng này: {2:N0}). Đã dừng ngay để tránh nhập đè dòng!",
                         line.ErpItemCode, actualTotal, expectedCumulativeQty));
                 }
-                SleepCancelable(StepDelayMs / 2 + 30);
+
+                // Wait until TcxGrid closes the previous row's ĐV tính giá editor and finishes vertical scroll / OnNewRecord
+                WaitUntil(400, delegate
+                {
+                    CheckCancelOrThrow();
+                    bool dummyFocus;
+                    return ProbeEditorCandidateInColumn(gridRect.Left, 605, 755, out dummyFocus) == IntPtr.Zero;
+                });
+                SleepCancelable(Math.Max(110, StepDelayMs + 45));
             }
         }
 
@@ -957,12 +1009,233 @@ namespace DigiFlowErp.Modules.Copi06
 
         private IntPtr TryGetFocusedGridEditorInColumn(int gridLeftScreenX, int minDx, int maxDx)
         {
+            return TryAcquireReadyEditorInColumn(gridLeftScreenX, minDx, maxDx);
+        }
+
+        private IntPtr ProbeEditorCandidateInColumn(int gridLeftScreenX, int minDx, int maxDx, out bool needsFocusClick)
+        {
             IntPtr focus = ErpWin32Driver.GetFocusedControl(_formHwnd);
-            if (focus == IntPtr.Zero) return IntPtr.Zero;
-            if (ErpWin32Driver.GetClass(focus) != "TcxCustomInnerTextEdit") return IntPtr.Zero;
+            string focusCls = ErpWin32Driver.GetClass(focus);
+            int focusDx = int.MinValue;
+            if (focus != IntPtr.Zero)
+            {
+                NativeWin32.RECT fr;
+                if (NativeWin32.GetWindowRect(focus, out fr))
+                {
+                    focusDx = fr.Left - gridLeftScreenX;
+                }
+            }
+            List<ControlSnapshot> gridChildren = _map != null && _map.DetailGridSite != IntPtr.Zero
+                ? ErpWin32Driver.SnapshotVisibleChildren(_map.DetailGridSite)
+                : null;
+            return ResolveGridEditorCandidate(focus, focusCls, focusDx, gridChildren, minDx, maxDx, out needsFocusClick);
+        }
+
+        private ControlSnapshot FindAnyVisibleGridInnerEditor()
+        {
+            if (_map == null || _map.DetailGridSite == IntPtr.Zero) return null;
+            List<ControlSnapshot> gridChildren = ErpWin32Driver.SnapshotVisibleChildren(_map.DetailGridSite);
+            for (int i = 0; i < gridChildren.Count; i++)
+            {
+                ControlSnapshot c = gridChildren[i];
+                if (c != null && c.Hwnd != IntPtr.Zero && string.Equals(c.ClassName, "TcxCustomInnerTextEdit", StringComparison.Ordinal))
+                {
+                    return c;
+                }
+            }
+            return null;
+        }
+
+        private void UpdateTrackedRowCenterY(IntPtr editorHwnd, NativeWin32.RECT gridRect)
+        {
+            if (editorHwnd == IntPtr.Zero) return;
             NativeWin32.RECT r;
-            if (!NativeWin32.GetWindowRect(focus, out r)) return IntPtr.Zero;
-            return IsEditorDxInColumn(r.Left - gridLeftScreenX, minDx, maxDx) ? focus : IntPtr.Zero;
+            if (!NativeWin32.GetWindowRect(editorHwnd, out r)) return;
+            r = NormalizeEditorScreenRect(r);
+            int cy = r.Top + (r.Bottom - r.Top) / 2;
+            if (cy >= gridRect.Top + 18 && cy <= gridRect.Bottom - 10)
+            {
+                _lastRowCenterScreenY = cy;
+            }
+        }
+
+        private IntPtr EnsureEditorFocusedBeforeTyping(IntPtr editorHwnd, int gridLeftScreenX, int minDx, int maxDx)
+        {
+            if (editorHwnd == IntPtr.Zero) return IntPtr.Zero;
+            NativeWin32.RECT r;
+            if (NativeWin32.GetWindowRect(editorHwnd, out r) && IsParkedInplaceEditorDx(r.Left - gridLeftScreenX))
+            {
+                // Give DevExpress up to 450ms to move a newly parked (-30000) editor onto the screen
+                WaitUntil(450, delegate
+                {
+                    CheckCancelOrThrow();
+                    NativeWin32.RECT pr;
+                    return NativeWin32.GetWindowRect(editorHwnd, out pr) && !IsParkedInplaceEditorDx(pr.Left - gridLeftScreenX);
+                });
+            }
+
+            if (ErpWin32Driver.GetFocusedControl(_formHwnd) == editorHwnd)
+            {
+                NativeWin32.RECT cr;
+                if (NativeWin32.GetWindowRect(editorHwnd, out cr) && !IsParkedInplaceEditorDx(cr.Left - gridLeftScreenX))
+                {
+                    return editorHwnd;
+                }
+            }
+
+            if (NativeWin32.GetWindowRect(editorHwnd, out r))
+            {
+                NativeWin32.RECT nr = NormalizeEditorScreenRect(r);
+                int clickX = nr.Left + Math.Min(18, Math.Max(6, (nr.Right - nr.Left) / 3));
+                int clickY = nr.Top + (nr.Bottom - nr.Top) / 2;
+                NativeWin32.SetForegroundWindow(_formHwnd);
+                SleepCancelable(20);
+                ErpWin32Driver.ClickScreenPoint(clickX, clickY);
+                WaitUntil(260, delegate
+                {
+                    CheckCancelOrThrow();
+                    IntPtr f = ErpWin32Driver.GetFocusedControl(_formHwnd);
+                    return f == editorHwnd || (f != IntPtr.Zero && ErpWin32Driver.GetClass(f) == "TcxCustomInnerTextEdit");
+                });
+            }
+
+            bool dummy;
+            IntPtr refreshed = ProbeEditorCandidateInColumn(gridLeftScreenX, minDx, maxDx, out dummy);
+            return refreshed != IntPtr.Zero ? refreshed : editorHwnd;
+        }
+
+        private IntPtr TryAcquireReadyEditorInColumn(int gridLeftScreenX, int minDx, int maxDx)
+        {
+            bool needsFocusClick;
+            IntPtr candidate = ProbeEditorCandidateInColumn(gridLeftScreenX, minDx, maxDx, out needsFocusClick);
+            if (candidate == IntPtr.Zero) return IntPtr.Zero;
+            if (!needsFocusClick) return candidate;
+            return EnsureEditorFocusedBeforeTyping(candidate, gridLeftScreenX, minDx, maxDx);
+        }
+
+        private IntPtr AcquireMaSpEditorForRow(int lineIndex, NativeWin32.RECT gridRect, string itemCode)
+        {
+            // 1. Check if Mã SP editor is already visible (focused OR unfocused with hwndFocus on TcxGridSite)
+            IntPtr ed = TryAcquireReadyEditorInColumn(gridRect.Left, 60, 205);
+            if (ed != IntPtr.Zero)
+            {
+                UpdateTrackedRowCenterY(ed, gridRect);
+                return ed;
+            }
+
+            // 2. If another column's editor is open on the current row, grab its exact Y and click Mã SP directly
+            ControlSnapshot otherColEd = FindAnyVisibleGridInnerEditor();
+            if (otherColEd != null && !IsEditorDxInColumn(otherColEd.RelX, 60, 205))
+            {
+                UpdateTrackedRowCenterY(otherColEd.Hwnd, gridRect);
+                int rowY = _lastRowCenterScreenY > 0
+                    ? _lastRowCenterScreenY
+                    : ComputeTargetRowCenterScreenY(lineIndex, 0, gridRect.Top, gridRect.Bottom);
+                ed = ActivateGridCellEditor(gridRect.Left + 135, rowY, gridRect.Left, 60, 205, 2200, "Mã SP", false);
+                UpdateTrackedRowCenterY(ed, gridRect);
+                return ed;
+            }
+
+            // 3. When focus is on TcxGridSite (standard state right after VK_DOWN appends a new row),
+            // send ONLY a single starter character ('4') so TcxGridSite opens ShowEdit without swallowing the rest of the code
+            NativeWin32.SetForegroundWindow(_formHwnd);
+            SleepCancelable(20);
+            IntPtr focus = ErpWin32Driver.GetFocusedControl(_formHwnd);
+            if (ErpWin32Driver.GetClass(focus) == "TcxGridSite")
+            {
+                string starter = BuildStarterCharForGridCell(itemCode);
+                if (!string.IsNullOrEmpty(starter))
+                {
+                    ErpWin32Driver.SendUnicodeString(starter);
+                    bool openedInMaSp = WaitUntil(600, delegate
+                    {
+                        CheckCancelOrThrow();
+                        EnsureNoUnexpectedPopup("khi mở ô [Mã SP] trên dòng mới");
+                        ed = TryAcquireReadyEditorInColumn(gridRect.Left, 60, 205);
+                        if (ed != IntPtr.Zero) return true;
+
+                        ControlSnapshot stray = FindAnyVisibleGridInnerEditor();
+                        if (stray != null && !IsEditorDxInColumn(stray.RelX, 60, 205))
+                        {
+                            // FocusedColumn hadn't reset to Mã SP yet: clear stray char and capture exact row Y
+                            ErpWin32Driver.ReplaceEditControlTextDirect(stray.Hwnd, "");
+                            UpdateTrackedRowCenterY(stray.Hwnd, gridRect);
+                            return true;
+                        }
+                        return false;
+                    });
+
+                    if (openedInMaSp && ed != IntPtr.Zero)
+                    {
+                        UpdateTrackedRowCenterY(ed, gridRect);
+                        return ed;
+                    }
+                }
+            }
+
+            // 4. Deterministic fallback: click Mã SP cell on the tracked current row Y
+            int targetRowY = ComputeTargetRowCenterScreenY(lineIndex, _lastRowCenterScreenY, gridRect.Top, gridRect.Bottom);
+            ed = ActivateGridCellEditor(gridRect.Left + 135, targetRowY, gridRect.Left, 60, 205, 2500, "Mã SP", false);
+            UpdateTrackedRowCenterY(ed, gridRect);
+            return ed;
+        }
+
+        private IntPtr AcquireNextColumnEditorAfterEnter(
+            NativeWin32.RECT gridRect,
+            int prevMinDx,
+            int prevMaxDx,
+            int nextMinDx,
+            int nextMaxDx,
+            int nextFallbackClickDx,
+            string nextColumnLabel,
+            string popupContext)
+        {
+            IntPtr matched = IntPtr.Zero;
+            bool ok = WaitUntil(900, delegate
+            {
+                CheckCancelOrThrow();
+                EnsureNoUnexpectedPopup(popupContext);
+                matched = TryAcquireReadyEditorInColumn(gridRect.Left, nextMinDx, nextMaxDx);
+                return matched != IntPtr.Zero;
+            });
+            if (ok && matched != IntPtr.Zero)
+            {
+                UpdateTrackedRowCenterY(matched, gridRect);
+                return matched;
+            }
+
+            EnsureNoUnexpectedPopup(popupContext);
+
+            // If focus is still on the previous column's editor (VK_RETURN was swallowed), re-focus it and press Enter once more
+            bool dummy;
+            IntPtr prevEd = ProbeEditorCandidateInColumn(gridRect.Left, prevMinDx, prevMaxDx, out dummy);
+            if (prevEd != IntPtr.Zero)
+            {
+                EnsureEditorFocusedBeforeTyping(prevEd, gridRect.Left, prevMinDx, prevMaxDx);
+                ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
+                SleepCancelable(StepDelayMs + 60);
+                EnsureNoUnexpectedPopup(popupContext);
+                bool okRetry = WaitUntil(900, delegate
+                {
+                    CheckCancelOrThrow();
+                    EnsureNoUnexpectedPopup(popupContext);
+                    matched = TryAcquireReadyEditorInColumn(gridRect.Left, nextMinDx, nextMaxDx);
+                    return matched != IntPtr.Zero;
+                });
+                if (okRetry && matched != IntPtr.Zero)
+                {
+                    UpdateTrackedRowCenterY(matched, gridRect);
+                    return matched;
+                }
+            }
+
+            // Fallback: directly click the target column on the current row Y
+            int rowY = _lastRowCenterScreenY > 0
+                ? _lastRowCenterScreenY
+                : ComputeTargetRowCenterScreenY(0, 0, gridRect.Top, gridRect.Bottom);
+            matched = ActivateGridCellEditor(gridRect.Left + nextFallbackClickDx, rowY, gridRect.Left, nextMinDx, nextMaxDx, 2200, nextColumnLabel, false);
+            UpdateTrackedRowCenterY(matched, gridRect);
+            return matched;
         }
 
         private bool TryDismissSingleOkPopupOnce()
@@ -1013,10 +1286,13 @@ namespace DigiFlowErp.Modules.Copi06
             CheckCancelOrThrow();
             string orderNoBeforeSave = ErpWin32Driver.SafeGetText(_map.MaDdhEdit).Trim();
 
+            NativeWin32.SetForegroundWindow(_formHwnd);
+            SleepCancelable(25);
             // Click 'Vị trí lưu' inside RibbonSaveGroup ("儲存", dx=+22, dy=+38)
             ErpWin32Driver.ClickControlRelative(_map.RibbonSaveGroup, 22, 38);
 
-            bool savedToBrowse = WaitUntil(8000, delegate
+            // Allow up to 30s for large 100+ line orders (e.g. Foster FVB 118 lines) to commit all COPTD rows over LAN
+            bool savedToBrowse = WaitUntil(30000, delegate
             {
                 CheckCancelOrThrow();
                 EnsureNoUnexpectedPopup("khi bấm Vị trí lưu");
@@ -1037,10 +1313,12 @@ namespace DigiFlowErp.Modules.Copi06
         public void ClickConfirmOrder()
         {
             CheckCancelOrThrow();
+            NativeWin32.SetForegroundWindow(_formHwnd);
+            SleepCancelable(25);
             // Click 'Xác nhận' inside RibbonVerifyGroup ("校驗", dx=+34, dy=+35)
             ErpWin32Driver.ClickControlRelative(_map.RibbonVerifyGroup, 34, 35);
 
-            IntPtr confirmDlg = WaitForProcessPopup("TDSConfirmDateForm", 4500);
+            IntPtr confirmDlg = WaitForProcessPopup("TDSConfirmDateForm", 5500);
             if (confirmDlg == IntPtr.Zero)
             {
                 EnsureNoUnexpectedPopup("khi bấm nút Xác nhận đơn hàng");
@@ -1054,7 +1332,7 @@ namespace DigiFlowErp.Modules.Copi06
             else
                 ErpWin32Driver.SendVirtualKey(NativeWin32.VK_RETURN);
 
-            bool dlgClosed = WaitUntil(8000, delegate
+            bool dlgClosed = WaitUntil(12000, delegate
             {
                 CheckCancelOrThrow();
                 EnsureNoUnexpectedPopup("trong quá trình Xác nhận đơn hàng");
@@ -1073,7 +1351,7 @@ namespace DigiFlowErp.Modules.Copi06
                        FindFirstProcessPopup("TMessageForm") != IntPtr.Zero;
             });
 
-            WaitForLoadingFormToClose(15000);
+            WaitForLoadingFormToClose(30000);
             SleepCancelable(Math.Max(160, StepDelayMs));
             EnsureNoUnexpectedPopup("sau khi Xác nhận đơn hàng");
         }
@@ -1096,63 +1374,6 @@ namespace DigiFlowErp.Modules.Copi06
             {
                 throw new InvalidOperationException("Không nhận diện đủ các ô trên COPI06 (thiếu: " + _map.DescribeMissingControls() + "). Hãy đảm bảo không thu gọn các khung thông tin trên COPI06.");
             }
-        }
-
-        private IntPtr WaitForGridEditorInColumn(int gridLeftScreenX, int minDx, int maxDx, int timeoutMs, string columnLabel)
-        {
-            IntPtr matched = IntPtr.Zero;
-            IntPtr parkedEditor = IntPtr.Zero;
-            Stopwatch parkedSince = null;
-            bool ok = WaitUntil(timeoutMs, delegate
-            {
-                CheckCancelOrThrow();
-                EnsureNoUnexpectedPopup("khi chờ ô [" + columnLabel + "] trên lưới");
-                IntPtr focus = ErpWin32Driver.GetFocusedControl(_formHwnd);
-                if (focus == IntPtr.Zero) return false;
-                string cls = ErpWin32Driver.GetClass(focus);
-                if (cls != "TcxCustomInnerTextEdit") return false;
-                NativeWin32.RECT r;
-                if (!NativeWin32.GetWindowRect(focus, out r)) return false;
-                int rawDx = r.Left - gridLeftScreenX;
-                if (!IsEditorDxInColumn(rawDx, minDx, maxDx))
-                {
-                    parkedEditor = IntPtr.Zero;
-                    parkedSince = null;
-                    return false;
-                }
-
-                if (IsParkedInplaceEditorDx(rawDx))
-                {
-                    // Correct column, but DevExpress has not positioned it on screen yet: give it a moment, then accept it
-                    if (parkedEditor != focus || parkedSince == null)
-                    {
-                        parkedEditor = focus;
-                        parkedSince = Stopwatch.StartNew();
-                    }
-                    if (parkedSince.ElapsedMilliseconds < ParkedEditorAcceptAfterMs) return false;
-                }
-
-                matched = focus;
-                return true;
-            });
-
-            if (!ok || matched == IntPtr.Zero)
-            {
-                IntPtr actualFocus = ErpWin32Driver.GetFocusedControl(_formHwnd);
-                NativeWin32.RECT ar;
-                NativeWin32.GetWindowRect(actualFocus, out ar);
-                int rawDx = ar.Left - gridLeftScreenX;
-                if (actualFocus != IntPtr.Zero
-                    && ErpWin32Driver.GetClass(actualFocus) == "TcxCustomInnerTextEdit"
-                    && IsEditorDxInColumn(rawDx, minDx, maxDx))
-                {
-                    return actualFocus;
-                }
-                throw new InvalidOperationException(string.Format(
-                    "Con trỏ trên lưới COPI06 không nằm đúng cột [{0}] (focus={1}, dx={2}, dx quy đổi={3}). Đã dừng ngay để tránh nhập lệch cột!",
-                    columnLabel, ErpWin32Driver.GetClass(actualFocus), rawDx, NormalizeGridEditorDx(rawDx)));
-            }
-            return matched;
         }
 
         private bool HandleDuplicatePoOrThrowUnexpectedPopup()
